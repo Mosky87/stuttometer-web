@@ -21,7 +21,14 @@ reports, benchmarks and session bundles locally in your browser.
    native Windows Stuttometer app, via **Import Trace**, **Load Sample Trace**, or drag-and-drop. Imports ask whether to replace or add to the current session, validate and clamp untrusted values, cap file/report/timeline cardinality, and warn about schema differences, skipped JSONL lines, and truncation.
    Imported frame timelines populate the Session Summary benchmark KPIs,
    cadence metrics and culprit breakdown.
-2. **Demo simulation** — Run a deterministic multi-scenario simulation in the
+2. **Session analysis** — Full-session frametime chart (zoom/pan, clickable
+   stutter markers, distribution histogram, percentile curve), A/B session
+   comparison with KPI deltas and overlaid charts, and advanced report
+   filters (search, process, hypothesis, attribution, time range).
+3. **CapFrameX / PresentMon CSV** — Import frametime CSV captures for
+   KPI/chart/histogram analysis with derived spike reports (no ETW
+   diagnosis in those files).
+4. **Demo simulation** — Run a deterministic multi-scenario simulation in the
    browser to explore correlation scoring, severity filtering, cadence judder
    detection, transition salience suppression, audio glitch triggers, sound
    cues and the OSD toast preview. Demo data is synthetic; it is not ETW
@@ -33,7 +40,9 @@ reports, benchmarks and session bundles locally in your browser.
   traces. Capture happens in the native Windows app.
 - It does not require administrator privileges.
 - It does not upload imported traces anywhere: parsing, analysis and exports
-  happen locally in your browser. Settings are stored in `localStorage`.
+  happen locally in your browser. Settings are stored in `localStorage`; imported/sample sessions auto-save
+  to IndexedDB for restore on startup (demo data is never persisted), and
+  the app is installable/offline-capable as a PWA.
   Fonts are self-hosted and bundled; the app makes no third-party network requests.
 
 Before sharing exported files, check them for paths or process names you do
@@ -68,6 +77,7 @@ in reports and bundles, and redacted exports also scrub process names, PIDs/TIDs
 | Session benchmark | `v1.5`                              |
 | Session bundle    | `v1.1`                              |
 | Session stream    | `.jsonl` (`stutto_session_*.jsonl`) |
+| Frametime CSV     | CapFrameX / PresentMon `.csv`       |
 
 ## Local development
 

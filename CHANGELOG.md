@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.0 - 2026-12-31
+
+- Session frametime chart: full-session canvas timeline with mouse-wheel
+  zoom, drag pan, clickable stutter markers, frametime distribution
+  histogram and percentile curve; min/max downsampling preserves spikes.
+- A/B session comparison: load two sessions (Stuttometer bundle/report or
+  CapFrameX/PresentMon CSV, or use the current session), KPI delta table
+  with better/worse highlighting, and duration-normalized overlaid charts.
+- Advanced report filters: text search, process, hypothesis, attribution
+  and time-range filters with result counts; the report table virtualizes
+  beyond 120 rows while keeping roving-tabindex keyboard navigation.
+- CapFrameX and PresentMon CSV import: header-based format detection,
+  frametime parsing, derived spike reports, clear warnings, and full
+  KPI/chart/histogram analysis without ETW diagnosis.
+- Import parsing runs in a Web Worker with progress and a main-thread
+  fallback; modals are code-split with React.lazy.
+- Session persistence: imported/sample sessions auto-save to IndexedDB and
+  can be restored or discarded on startup; demo data is never persisted.
+- PWA/offline: web app manifest, icons, and a production service worker
+  caching the app shell under the GitHub Pages base path.
+
 ## 0.2.0 - 2026-12-31
 
 - Strict trace import: clamped finite values, integer severity, schema-version
