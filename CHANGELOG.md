@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.1 - 2026-12-31
+
+- Fix session chart after replacing a session: a stale zoom window no
+  longer squeezes a shorter sample/import at the left edge, plain mouse
+  wheel scrolls the page (Ctrl/Cmd+wheel zooms), and report markers are
+  placed on the cumulative frame axis (trigger frame inside each imported
+  timeline segment) instead of the wall-clock span between reports.
+- Histogram axis now spans the bulk of the distribution (p1-p99.5) with
+  labelled bounds instead of squashing normal frames against zero.
+- Responsive fixes from real screenshots: DEMO/SAMPLE badges are never
+  truncated, long process names get tooltips, lower-priority table columns
+  hide on narrow viewports, and the header wraps cleanly.
+- Export PNG screenshots of the session chart and the A/B comparison
+  (titled card with KPIs and footer, dated filename, redaction-aware
+  labels), alongside the existing report Stutter Card PNG.
+- Simulated user-flow integration tests (sample trace, CapFrameX CSV
+  import, A/B comparison, bundle export) in jsdom.
+
 ## 0.3.0 - 2026-12-31
 
 - Session frametime chart: full-session canvas timeline with mouse-wheel

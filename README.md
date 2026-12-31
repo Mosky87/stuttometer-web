@@ -21,7 +21,7 @@ reports, benchmarks and session bundles locally in your browser.
    native Windows Stuttometer app, via **Import Trace**, **Load Sample Trace**, or drag-and-drop. Imports ask whether to replace or add to the current session, validate and clamp untrusted values, cap file/report/timeline cardinality, and warn about schema differences, skipped JSONL lines, and truncation.
    Imported frame timelines populate the Session Summary benchmark KPIs,
    cadence metrics and culprit breakdown.
-2. **Session analysis** — Full-session frametime chart (zoom/pan, clickable
+2. **Session analysis** — Full-session frametime chart (Ctrl+wheel zoom/pan, clickable
    stutter markers, distribution histogram, percentile curve), A/B session
    comparison with KPI deltas and overlaid charts, and advanced report
    filters (search, process, hypothesis, attribution, time range).
@@ -63,6 +63,8 @@ in reports and bundles, and redacted exports also scrub process names, PIDs/TIDs
   `Duration`, `Confidence`), `ArrowUp`/`ArrowDown` keyboard row navigation,
   inline SVG frame pacing sparkline in the report inspector, and modal keyboard accessibility (`Escape` close, scroll lock, initial focus, focus trap, focus restoration), roving-tabindex table navigation (`ArrowUp`/`ArrowDown`/`Home`/`End`/`PageUp`/`PageDown`), and clear DEMO/SAMPLE/IMPORTED session badges.
 - **Exports**:
+  - Session chart and A/B comparison PNG screenshots (titled card with KPIs,
+    dated filename, redaction-aware labels; generated locally, no upload)
   - Visual Stutter Card (2080x1170 PNG download and clipboard copy)
   - Frame Timeline CSV (RFC 4180 CRLF per-frame timeline)
   - Session Benchmark (Markdown summary copy and schema `v1.5` JSON export)
