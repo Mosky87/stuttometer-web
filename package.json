@@ -1,6 +1,6 @@
 {
   "name": "stuttometer-web",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Unofficial web dashboard for exploring Stuttometer reports, benchmarks and session bundles locally in your browser.",
   "type": "module",
@@ -19,9 +19,10 @@
   },
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 3000",
-    "build": "vite build",
-    "lint": "tsc --noEmit",
-    "test": "tsx --test src/engine/engine.test.ts",
+    "build": "tsc --noEmit && vite build",
+    "lint": "tsc --noEmit && eslint . && prettier --check \"src/**/*.{ts,tsx,css}\" \"*.{json,md,html}\" \".github/**/*.{yml,md}\"",
+    "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"*.{json,md,html}\" \".github/**/*.{yml,md}\"",
+    "test": "vitest run",
     "preview": "vite preview --host 0.0.0.0 --port 3000"
   },
   "dependencies": {
@@ -30,14 +31,28 @@
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@fontsource/inter": "^6.0.2",
+    "@fontsource/jetbrains-mono": "^6.0.2",
     "@tailwindcss/vite": "^4.1.7",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
     "@types/node": "^22.15.0",
     "@types/react": "^19.1.4",
     "@types/react-dom": "^19.1.5",
     "@vitejs/plugin-react": "^4.5.0",
+    "eslint": "^9.39.5",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.1",
+    "jsdom": "^31.3.0",
+    "prettier": "^3.10.3",
     "tailwindcss": "^4.1.7",
     "tsx": "^4.19.4",
     "typescript": "^5.8.3",
-    "vite": "^6.3.5"
+    "typescript-eslint": "^8.79.0",
+    "vite": "^6.3.5",
+    "vitest": "^5.1.2"
   }
 }

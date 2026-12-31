@@ -1,5 +1,11 @@
 # stuttometer-web
 
+[![CI](https://github.com/Mosky87/stuttometer-web/actions/workflows/ci.yml/badge.svg)](https://github.com/Mosky87/stuttometer-web/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Mosky87/stuttometer-web)](https://github.com/Mosky87/stuttometer-web/releases)
+[![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue.svg)](./LICENSE)
+
+![stuttometer-web dashboard preview](./docs/screenshot.svg)
+
 Unofficial web dashboard for exploring [Stuttometer](https://github.com/xdr0p/stuttometer)
 reports, benchmarks and session bundles locally in your browser.
 
@@ -12,7 +18,7 @@ reports, benchmarks and session bundles locally in your browser.
 
 1. **Trace analysis** — Import diagnostic reports (schema `v1.6`), session
    bundles (schema `v1.1`) or multi-line `.jsonl` streams exported from the
-   native Windows Stuttometer app, via the **Browse** button or drag-and-drop.
+   native Windows Stuttometer app, via **Import Trace**, **Load Sample Trace**, or drag-and-drop. Imports ask whether to replace or add to the current session, validate and clamp untrusted values, cap file/report/timeline cardinality, and warn about schema differences, skipped JSONL lines, and truncation.
    Imported frame timelines populate the Session Summary benchmark KPIs,
    cadence metrics and culprit breakdown.
 2. **Demo simulation** — Run a deterministic multi-scenario simulation in the
@@ -28,11 +34,11 @@ reports, benchmarks and session bundles locally in your browser.
 - It does not require administrator privileges.
 - It does not upload imported traces anywhere: parsing, analysis and exports
   happen locally in your browser. Settings are stored in `localStorage`.
-  The only network requests are for web fonts.
+  Fonts are self-hosted and bundled; the app makes no third-party network requests.
 
 Before sharing exported files, check them for paths or process names you do
 not want to publish. The engine redacts common Windows, UNC and POSIX paths
-in reports and bundles, but you are responsible for what you share.
+in reports and bundles, and redacted exports also scrub process names, PIDs/TIDs, config target/output paths, and Markdown table injection, but you are still responsible for what you share.
 
 ## Features
 
@@ -46,8 +52,7 @@ in reports and bundles, but you are responsible for what you share.
   recurring periodic spike detection.
 - **Interactive workspace**: sortable columns (`#`, `Target Process`,
   `Duration`, `Confidence`), `ArrowUp`/`ArrowDown` keyboard row navigation,
-  inline SVG frame pacing sparkline in the report inspector, and modal
-  keyboard accessibility (`Escape` close, scroll lock, focus restoration).
+  inline SVG frame pacing sparkline in the report inspector, and modal keyboard accessibility (`Escape` close, scroll lock, initial focus, focus trap, focus restoration), roving-tabindex table navigation (`ArrowUp`/`ArrowDown`/`Home`/`End`/`PageUp`/`PageDown`), and clear DEMO/SAMPLE/IMPORTED session badges.
 - **Exports**:
   - Visual Stutter Card (2080x1170 PNG download and clipboard copy)
   - Frame Timeline CSV (RFC 4180 CRLF per-frame timeline)
@@ -57,12 +62,12 @@ in reports and bundles, but you are responsible for what you share.
 
 ## Schema compatibility
 
-| Artifact | Schema |
-| --- | --- |
-| Diagnostic report | `v1.6` |
-| Session benchmark | `v1.5` |
-| Session bundle | `v1.1` |
-| Session stream | `.jsonl` (`stutto_session_*.jsonl`) |
+| Artifact          | Schema                              |
+| ----------------- | ----------------------------------- |
+| Diagnostic report | `v1.6`                              |
+| Session benchmark | `v1.5`                              |
+| Session bundle    | `v1.1`                              |
+| Session stream    | `.jsonl` (`stutto_session_*.jsonl`) |
 
 ## Local development
 
@@ -78,9 +83,9 @@ The application serves on `http://localhost:3000`.
 ### Tests and checks
 
 ```bash
-npm test        # engine unit tests (Node test runner via tsx)
-npm run lint    # tsc --noEmit
-npm run build   # production bundle in dist/
+npm test        # Vitest engine + component tests
+npm run lint    # tsc + ESLint + Prettier check
+npm run build   # type-check + production bundle in dist/
 ```
 
 ### Deployment
@@ -91,6 +96,10 @@ The production build defaults to the GitHub Pages project path
 ```bash
 VITE_BASE=/ npm run build
 ```
+
+## Contributing and security
+
+See [CONTRIBUTING.md](./CONTRIBUTING.md) and [SECURITY.md](./SECURITY.md).
 
 ## Relationship to Stuttometer
 
