@@ -21,9 +21,12 @@ import { FrameRingBuffer } from './engine/ringBuffer';
 import {
   generateSimulatedBatchFrames,
   generateSimulatedReport,
+  ImportedTraceResult,
+  MAX_IMPORT_BYTES,
   parseImportedStuttometerTrace,
   SIMULATED_PROCESSES,
 } from './engine/simulator';
+import { buildSampleTraceJson } from './engine/sampleTrace';
 import { playDiagnosticCue } from './engine/soundCues';
 import { StutterTable } from './components/StutterTable';
 import { ReportInspector } from './components/ReportInspector';
@@ -31,8 +34,22 @@ import { SessionSummaryModal } from './components/SessionSummaryModal';
 import { SettingsModal } from './components/SettingsModal';
 import { StutterCardModal } from './components/StutterCardModal';
 import { OsdToast } from './components/OsdToast';
+import { useModalA11y } from './utils/useModalA11y';
 
 const CONFIG_STORAGE_KEY = 'stuttometer_web_config_v1';
+const MAX_SESSION_REPORTS = 500;
+
+type NoticeKind = 'success' | 'warning' | 'error' | 'info';
+interface Notice {
+  kind: NoticeKind;
+  text: string;
+}
+type SessionOrigin = 'empty' | 'demo' | 'imported' | 'sample' | 'mixed';
+interface PendingImport {
+  result: ImportedTraceResult;
+  fileName: string;
+  origin: 'imported' | 'sample';
+}
 
 function loadSavedConfig(): GuiConfig {
   const defaults = createDefaultGuiConfig();
@@ -50,16 +67,21 @@ export const App: React.FC = () => {
   const [config, setConfig] = useState<GuiConfig>(loadSavedConfig);
   const [selectedPid, setSelectedPid] = useState<number>(() => {
     const initial = loadSavedConfig();
-    return SIMULATED_PROCESSES.some((p) => p.pid === initial.target_pid)
-      ? initial.target_pid
-      : 0;
+    return SIMULATED_PROCESSES.some((p) => p.pid === initial.target_pid) ? initial.target_pid : 0;
   });
-  const [isCapturing, setIsCapturing] = useState<boolean>(false);
+  const [isCapturing, setIsCapturing] = useState<boolean>(
+    () => new URLSearchParams(window.location.search).get('autostart') === '1',
+  );
   const [elapsedMs, setElapsedMs] = useState<number>(0);
   const [reports, setReports] = useState<DiagnosticReport[]>([]);
   const [frameCount, setFrameCount] = useState<number>(0);
   const [selectedReportId, setSelectedReportId] = useState<number | null>(null);
-  const [importNotice, setImportNotice] = useState<string | null>(null);
+  const [importNotice, setImportNotice] = useState<Notice | null>(null);
+  const [sessionOrigin, setSessionOrigin] = useState<SessionOrigin>(() =>
+    new URLSearchParams(window.location.search).get('autostart') === '1' ? 'demo' : 'empty',
+  );
+  const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
+  const [pendingDemoStart, setPendingDemoStart] = useState<boolean>(false);
   const [isDragActive, setIsDragActive] = useState<boolean>(false);
 
   const [summaryOpen, setSummaryOpen] = useState<boolean>(false);
@@ -67,6 +89,10 @@ export const App: React.FC = () => {
   const [cardModalOpen, setCardModalOpen] = useState<boolean>(false);
   const [osdReport, setOsdReport] = useState<DiagnosticReport | null>(null);
 
+  useModalA11y(Boolean(pendingImport || pendingDemoStart), () => {
+    setPendingImport(null);
+    setPendingDemoStart(false);
+  });
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const frameRingRef = useRef<FrameRingBuffer>(new FrameRingBuffer(16384));
   const nextReportIdRef = useRef<number>(1);
@@ -85,6 +111,14 @@ export const App: React.FC = () => {
   }, [config]);
 
   useEffect(() => {
+    const prev = document.documentElement.style.fontSize;
+    document.documentElement.style.fontSize = `${16 * (config.ui_scale || 1)}px`;
+    return () => {
+      document.documentElement.style.fontSize = prev;
+    };
+  }, [config.ui_scale]);
+
+  useEffect(() => {
     return () => {
       if (osdTimerRef.current !== null) {
         window.clearTimeout(osdTimerRef.current);
@@ -93,9 +127,7 @@ export const App: React.FC = () => {
   }, []);
 
   const activeTarget = useMemo(() => {
-    return (
-      SIMULATED_PROCESSES.find((p) => p.pid === selectedPid) ?? SIMULATED_PROCESSES[0]
-    );
+    return SIMULATED_PROCESSES.find((p) => p.pid === selectedPid) ?? SIMULATED_PROCESSES[0];
   }, [selectedPid]);
 
   const triggerOsd = useCallback((report: DiagnosticReport) => {
@@ -114,13 +146,22 @@ export const App: React.FC = () => {
     }, cfg.osd_duration_ms);
   }, []);
 
-  const handleStart = useCallback(() => {
+  const startDemo = useCallback(() => {
     setImportNotice(null);
+    setSessionOrigin((prev) => (prev === 'empty' || prev === 'demo' ? 'demo' : 'mixed'));
     setIsCapturing(true);
     if (configRef.current.enable_sound_cues) {
       playDiagnosticCue('start');
     }
   }, []);
+
+  const handleStart = useCallback(() => {
+    if (reports.length > 0 && sessionOrigin !== 'demo' && sessionOrigin !== 'empty') {
+      setPendingDemoStart(true);
+      return;
+    }
+    startDemo();
+  }, [reports.length, sessionOrigin, startDemo]);
 
   const handleStop = useCallback(() => {
     setIsCapturing(false);
@@ -141,6 +182,9 @@ export const App: React.FC = () => {
     setSelectedReportId(null);
     setOsdReport(null);
     setImportNotice(null);
+    setSessionOrigin('empty');
+    setPendingImport(null);
+    setPendingDemoStart(false);
     nextReportIdRef.current = 1;
     scenarioIdxRef.current = 0;
     frameSeedRef.current = 0;
@@ -149,11 +193,25 @@ export const App: React.FC = () => {
   const handleTargetChange = (pid: number) => {
     const proc = SIMULATED_PROCESSES.find((p) => p.pid === pid) ?? SIMULATED_PROCESSES[0];
     if (pid !== selectedPid) {
-      // Reset frame buffer and elapsed timer so frametimes from distinct target processes never mix
+      // A new target starts a new session: reports, frames and timer never mix across targets.
+      const hadSession = reports.length > 0 || frameCount > 0 || elapsedMs > 0;
       frameRingRef.current.clear();
       setFrameCount(0);
       setElapsedMs(0);
+      setReports([]);
+      setSelectedReportId(null);
+      setOsdReport(null);
+      setSessionOrigin('empty');
+      setIsCapturing(false);
+      nextReportIdRef.current = 1;
+      scenarioIdxRef.current = 0;
       frameSeedRef.current = 0;
+      if (hadSession) {
+        setImportNotice({
+          kind: 'info',
+          text: `Target changed to ${proc.label}; previous session cleared so data never mixes across targets.`,
+        });
+      }
     }
     setSelectedPid(pid);
     setConfig((prev) => ({
@@ -162,14 +220,6 @@ export const App: React.FC = () => {
       target_process_name: proc.name,
     }));
   };
-
-  // Optional ?autostart=1 support
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('autostart') === '1') {
-      handleStart();
-    }
-  }, [handleStart]);
 
   // Global Ctrl+F11 hotkey matching desktop Stuttometer
   useEffect(() => {
@@ -242,38 +292,105 @@ export const App: React.FC = () => {
     return () => window.clearInterval(interval);
   }, [isCapturing, activeTarget, triggerOsd]);
 
-  const importTraceFile = useCallback(async (file: File) => {
-    try {
-      const text = await file.text();
-      const result = parseImportedStuttometerTrace(text, nextReportIdRef.current);
-      if (result.reports.length === 0) {
-        setImportNotice('No diagnostic reports found in the selected file.');
-        return;
+  const applyImport = useCallback(
+    (pending: PendingImport, mode: 'replace' | 'add') => {
+      const { result, fileName, origin } = pending;
+      const warnings = [...result.warnings];
+      let imported = result.reports.map((r) => ({ ...r, source_kind: origin }));
+      if (mode === 'replace') {
+        frameRingRef.current.clear();
+        imported = imported.map((r, i) => ({ ...r, id: i + 1 }));
+        nextReportIdRef.current = imported.length + 1;
+        scenarioIdxRef.current = 0;
+        frameSeedRef.current = 0;
+        setReports(imported);
+        setElapsedMs(result.durationMs);
+        setSessionOrigin(origin);
+      } else {
+        nextReportIdRef.current += imported.length;
+        const combined = [...reports, ...imported];
+        if (combined.length > MAX_SESSION_REPORTS) {
+          warnings.push(
+            `Session cap reached: oldest ${combined.length - MAX_SESSION_REPORTS} reports were dropped.`,
+          );
+        }
+        setReports(combined.slice(-MAX_SESSION_REPORTS));
+        setElapsedMs((prev) => prev + result.durationMs);
+        setSessionOrigin((prev) => (prev === 'empty' || prev === origin ? origin : 'mixed'));
+        if (sessionOrigin === 'demo') {
+          warnings.push('Demo reports and imported reports are now mixed in one session.');
+        }
       }
-      nextReportIdRef.current += result.reports.length;
       if (result.extractedFramesMs.length > 0) {
         frameRingRef.current.pushBatch(result.extractedFramesMs);
-        setFrameCount(frameRingRef.current.size);
       }
-      if (result.durationMs > 0) {
-        setElapsedMs((prev) => prev + result.durationMs);
-      }
-      setReports((prev) => {
-        const next = [...prev, ...result.reports];
-        return next.length > 500 ? next.slice(next.length - 500) : next;
+      setFrameCount(frameRingRef.current.size);
+      const retainedIds = new Set(
+        (mode === 'replace' ? imported : [...reports, ...imported].slice(-MAX_SESSION_REPORTS)).map(
+          (r) => r.id,
+        ),
+      );
+      setSelectedReportId(imported.find((r) => retainedIds.has(r.id))?.id ?? null);
+      setPendingImport(null);
+      setImportNotice({
+        kind: warnings.length > 0 ? 'warning' : 'success',
+        text:
+          `${mode === 'replace' ? 'Replaced session with' : 'Added'} ${imported.length} report${imported.length === 1 ? '' : 's'} from ${fileName}.` +
+          (warnings.length > 0 ? ` ${warnings.join(' ')}` : ''),
       });
-      setSelectedReportId(result.reports[0].id);
-      setImportNotice(
-        `Loaded ${result.reports.length} report${result.reports.length === 1 ? '' : 's'} from ${file.name}`,
-      );
+    },
+    [reports, sessionOrigin],
+  );
+
+  const queueImport = useCallback(
+    (result: ImportedTraceResult, fileName: string, origin: 'imported' | 'sample') => {
+      const pending = { result, fileName, origin };
+      if (reports.length === 0 && frameCount === 0 && elapsedMs === 0 && !isCapturing) {
+        applyImport(pending, 'replace');
+      } else {
+        setPendingImport(pending);
+      }
+    },
+    [applyImport, reports.length, frameCount, elapsedMs, isCapturing],
+  );
+
+  const importTraceFile = useCallback(
+    async (file: File) => {
+      try {
+        if (file.size > MAX_IMPORT_BYTES) {
+          setImportNotice({
+            kind: 'error',
+            text: `Import error: ${file.name} is larger than the 50 MB limit.`,
+          });
+          return;
+        }
+        const text = await file.text();
+        const result = parseImportedStuttometerTrace(text, nextReportIdRef.current);
+        queueImport(result, file.name, 'imported');
+      } catch (err) {
+        setImportNotice({
+          kind: 'error',
+          text:
+            err instanceof Error
+              ? `Import error: ${err.message}`
+              : 'Import error: failed to parse JSON or JSONL trace file.',
+        });
+      }
+    },
+    [queueImport],
+  );
+
+  const loadSampleTrace = useCallback(() => {
+    try {
+      const result = parseImportedStuttometerTrace(buildSampleTraceJson(), nextReportIdRef.current);
+      queueImport(result, 'sample trace', 'sample');
     } catch (err) {
-      setImportNotice(
-        err instanceof Error
-          ? `Import error: ${err.message}`
-          : 'Failed to parse JSON or JSONL trace file.',
-      );
+      setImportNotice({
+        kind: 'error',
+        text: err instanceof Error ? `Sample error: ${err.message}` : 'Sample error.',
+      });
     }
-  }, []);
+  }, [queueImport]);
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -305,16 +422,8 @@ export const App: React.FC = () => {
     return reports.filter((r) => meetsMinSeverity(r.severity, config.list_severity_filter));
   }, [reports, config.list_severity_filter]);
 
-  // Keep selectedReportId synchronized when the Show severity filter changes
-  useEffect(() => {
-    if (selectedReportId !== null && !filteredReports.some((r) => r.id === selectedReportId)) {
-      setSelectedReportId(filteredReports[0]?.id ?? null);
-    }
-  }, [filteredReports, selectedReportId]);
-
   const selectedReport = useMemo(() => {
-    if (selectedReportId === null) return null;
-    return filteredReports.find((r) => r.id === selectedReportId) ?? null;
+    return filteredReports.find((r) => r.id === selectedReportId) ?? filteredReports[0] ?? null;
   }, [filteredReports, selectedReportId]);
 
   const audioCount = useMemo(
@@ -347,6 +456,8 @@ export const App: React.FC = () => {
         redact: config.redact,
       });
     }
+    // Ring buffer snapshot is read only while the summary is open.
+    // eslint-disable-next-line react-hooks/refs
     return buildCurrentSummary();
     // frameCount is intentionally included so live capture refreshes the open summary modal
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -369,12 +480,9 @@ export const App: React.FC = () => {
     URL.revokeObjectURL(url);
   }, [buildCurrentSummary, reports, config]);
 
-  const scaleFactor = config.ui_scale || 1;
-
   return (
     <div
       className="relative flex min-h-screen flex-col bg-[#111317] text-[#F1F5F9]"
-      style={scaleFactor !== 1 ? { fontSize: `${Math.round(scaleFactor * 100)}%` } : undefined}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
@@ -383,9 +491,7 @@ export const App: React.FC = () => {
       {isDragActive && (
         <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-[#0B0E14]/85 backdrop-blur-[2px]">
           <div className="rounded-lg border-2 border-dashed border-[#10B981] bg-[#161A22] px-8 py-6 text-center shadow-2xl">
-            <div className="text-sm font-semibold text-white">
-              Drop Stuttometer Trace File
-            </div>
+            <div className="text-sm font-semibold text-white">Drop Stuttometer Trace File</div>
             <div className="mt-1 text-xs text-[#94A3B8]">
               Supports JSON Diagnostic Reports (v1.6), Session Bundles (v1.1), and JSONL streams
             </div>
@@ -426,9 +532,22 @@ export const App: React.FC = () => {
             Stuttometer - Real-Time ETW Stutter &amp; Glitch Diagnostic Utility
           </h1>
         </div>
-        <span className="hidden text-[11px] font-medium text-[#64748B] sm:inline">
-          Web Diagnostics Mode (Simulated ETW + JSON/JSONL Import)
-        </span>
+        <div className="flex items-center gap-2">
+          {sessionOrigin !== 'empty' && (
+            <span className="rounded border border-[#F59E0B]/50 bg-[#F59E0B]/10 px-2 py-0.5 text-[11px] font-bold text-[#FCD34D]">
+              {sessionOrigin === 'demo'
+                ? 'DEMO DATA'
+                : sessionOrigin === 'sample'
+                  ? 'SAMPLE DATA'
+                  : sessionOrigin === 'mixed'
+                    ? 'MIXED DEMO + IMPORTED'
+                    : 'IMPORTED DATA'}
+            </span>
+          )}
+          <span className="hidden text-[11px] font-medium text-[#64748B] sm:inline">
+            Web Diagnostics Mode (Demo Simulation + JSON/JSONL Import)
+          </span>
+        </div>
       </header>
 
       {/* Primary Target & Utility Bar */}
@@ -455,11 +574,30 @@ export const App: React.FC = () => {
             title="Import an exported Stuttometer JSON report, session bundle, or JSONL stream"
             className="rounded border border-[#303A4E] bg-[#1C212C] px-3.5 py-1.5 text-xs font-semibold text-[#F1F5F9] transition hover:bg-[#262D3D]"
           >
-            Browse
+            Import Trace
+          </button>
+          <button
+            type="button"
+            onClick={loadSampleTrace}
+            title="Load a deterministic sample session bundle"
+            className="rounded border border-[#303A4E] bg-[#1C212C] px-3.5 py-1.5 text-xs font-semibold text-[#F1F5F9] transition hover:bg-[#262D3D]"
+          >
+            Load Sample Trace
           </button>
           {importNotice && (
-            <span className="text-xs text-[#10B981]" role="status">
-              {importNotice}
+            <span
+              className={`max-w-[720px] text-xs ${
+                importNotice.kind === 'error'
+                  ? 'text-[#F87171]'
+                  : importNotice.kind === 'warning'
+                    ? 'text-[#FCD34D]'
+                    : importNotice.kind === 'info'
+                      ? 'text-[#93C5FD]'
+                      : 'text-[#10B981]'
+              }`}
+              role={importNotice.kind === 'error' ? 'alert' : 'status'}
+            >
+              {importNotice.text}
             </span>
           )}
         </div>
@@ -489,9 +627,9 @@ export const App: React.FC = () => {
             type="button"
             onClick={handleStart}
             disabled={isCapturing}
-            className="min-w-[78px] rounded bg-[#10B981] px-4 py-1.5 text-xs font-bold text-[#062217] transition hover:bg-[#14C98E] disabled:cursor-not-allowed disabled:bg-[#163A2E] disabled:text-[#64748B]"
+            className="min-w-[150px] rounded bg-[#10B981] px-4 py-1.5 text-xs font-bold text-[#062217] transition hover:bg-[#14C98E] disabled:cursor-not-allowed disabled:bg-[#163A2E] disabled:text-[#64748B]"
           >
-            Start
+            Start Demo Simulation
           </button>
           <button
             type="button"
@@ -513,7 +651,10 @@ export const App: React.FC = () => {
 
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
-            <label htmlFor="severity-filter-select" className="text-xs font-semibold text-[#CBD5E1]">
+            <label
+              htmlFor="severity-filter-select"
+              className="text-xs font-semibold text-[#CBD5E1]"
+            >
               Show:
             </label>
             <select
@@ -532,11 +673,11 @@ export const App: React.FC = () => {
               <option value={ReportSeverity.DANGER}>Severe Only</option>
             </select>
           </div>
-          <span
-            className="text-xs font-medium text-[#94A3B8]"
-            data-testid="detection-preset-badge"
-          >
-            Detection: <span className="text-[#CBD5E1]">{detectionPresetDisplay(config.detection_preset)}</span>
+          <span className="text-xs font-medium text-[#94A3B8]" data-testid="detection-preset-badge">
+            Detection:{' '}
+            <span className="text-[#CBD5E1]">
+              {detectionPresetDisplay(config.detection_preset)}
+            </span>
           </span>
         </div>
       </div>
@@ -566,13 +707,76 @@ export const App: React.FC = () => {
             aria-hidden="true"
           />
           <span className="font-semibold tracking-wide text-[#CBD5E1]" data-testid="capture-status">
-            {isCapturing ? 'CAPTURING' : 'IDLE'}
+            {isCapturing ? 'DEMO CAPTURING' : 'IDLE'}
           </span>
         </div>
         <div className="font-mono text-[#94A3B8]" data-testid="status-counters">
           Time: {formatDurationMMSS(elapsedMs)} | Events: {reports.length} | Audio: {audioCount}
         </div>
       </footer>
+
+      {(pendingImport || pendingDemoStart) && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          role="dialog"
+          aria-modal="true"
+          tabIndex={-1}
+          aria-labelledby="session-choice-title"
+        >
+          <div className="w-full max-w-md rounded-lg border border-[#283042] bg-[#161A22] p-5 shadow-2xl">
+            <h2 id="session-choice-title" className="text-sm font-semibold text-white">
+              {pendingImport ? 'Import into current session?' : 'Start demo with current session?'}
+            </h2>
+            <p className="mt-2 text-xs leading-relaxed text-[#94A3B8]">
+              {pendingImport
+                ? `${pendingImport.result.reports.length} reports from ${pendingImport.fileName} are ready. Replace the current session, or add them to it (demo and imported data may mix).`
+                : 'The current session contains imported or sample data. Replace it with a fresh demo session, or add demo reports to it.'}
+            </p>
+            <div className="mt-4 flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingImport(null);
+                  setPendingDemoStart(false);
+                }}
+                className="rounded border border-[#303A4E] bg-[#1C212C] px-4 py-2 text-xs font-semibold text-[#F1F5F9]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (pendingImport) applyImport(pendingImport, 'add');
+                  else {
+                    setPendingDemoStart(false);
+                    startDemo();
+                  }
+                }}
+                className="rounded border border-[#303A4E] bg-[#1C212C] px-4 py-2 text-xs font-semibold text-[#F1F5F9]"
+              >
+                Add to Session
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (pendingImport) {
+                    setIsCapturing(false);
+                    applyImport(pendingImport, 'replace');
+                  } else {
+                    setPendingDemoStart(false);
+                    handleClear();
+                    setSessionOrigin('demo');
+                    setIsCapturing(true);
+                  }
+                }}
+                className="rounded bg-[#10B981] px-4 py-2 text-xs font-bold text-[#062217]"
+              >
+                Replace Session
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modals & Overlays */}
       <SessionSummaryModal
@@ -584,13 +788,15 @@ export const App: React.FC = () => {
         onClose={() => setSummaryOpen(false)}
       />
 
-      <SettingsModal
-        open={settingsOpen}
-        config={config}
-        displayHz={activeTarget.display_hz}
-        onSave={(nextCfg) => setConfig(nextCfg)}
-        onClose={() => setSettingsOpen(false)}
-      />
+      {settingsOpen && (
+        <SettingsModal
+          open={settingsOpen}
+          config={config}
+          displayHz={activeTarget.display_hz}
+          onSave={(nextCfg) => setConfig(nextCfg)}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
 
       <StutterCardModal
         open={cardModalOpen}
