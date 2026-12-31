@@ -156,7 +156,7 @@ export const StutterTable: React.FC<StutterTableProps> = ({
         onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
         className="relative flex flex-1 flex-col overflow-auto"
       >
-        <table className="w-full min-w-[760px] border-collapse text-left text-xs">
+        <table className="w-full min-w-[560px] border-collapse text-left text-xs sm:min-w-[760px]">
           <thead className="sticky top-0 z-10 bg-[#181C24] text-[#CBD5E1] shadow-[inset_0_-1px_0_#283042]">
             <tr>
               <th
@@ -171,7 +171,9 @@ export const StutterTable: React.FC<StutterTableProps> = ({
                   #{sortGlyph('id')}
                 </button>
               </th>
-              <th className="w-40 border-r border-[#283042] px-3 py-2 font-semibold">Time (UTC)</th>
+              <th className="hidden w-40 border-r border-[#283042] px-3 py-2 font-semibold md:table-cell">
+                Time (UTC)
+              </th>
               <th
                 className="w-44 border-r border-[#283042] px-3 py-2 font-semibold"
                 aria-sort={ariaSort('process')}
@@ -184,7 +186,7 @@ export const StutterTable: React.FC<StutterTableProps> = ({
                   Target Process{sortGlyph('process')}
                 </button>
               </th>
-              <th className="w-40 border-r border-[#283042] px-3 py-2 font-semibold">
+              <th className="hidden w-40 border-r border-[#283042] px-3 py-2 font-semibold lg:table-cell">
                 Trigger Reason
               </th>
               <th
@@ -254,16 +256,22 @@ export const StutterTable: React.FC<StutterTableProps> = ({
                     }`}
                   >
                     <td className="px-3 py-2 font-mono text-[#94A3B8]">{report.id}</td>
-                    <td className="px-3 py-2 font-mono text-[#CBD5E1]">{timeShort}</td>
-                    <td className="max-w-[180px] truncate px-3 py-2 font-medium text-white">
-                      {report.target_process}
-                      {report.source_kind && report.source_kind !== 'imported' && (
-                        <span className="ml-2 rounded border border-[#F59E0B]/50 bg-[#F59E0B]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#FCD34D]">
-                          {report.source_kind === 'demo' ? 'DEMO' : 'SAMPLE'}
-                        </span>
-                      )}
+                    <td className="hidden px-3 py-2 font-mono whitespace-nowrap text-[#CBD5E1] md:table-cell">
+                      {timeShort}
                     </td>
-                    <td className="px-3 py-2 text-[#CBD5E1]">
+                    <td className="max-w-[220px] px-3 py-2 font-medium text-white">
+                      <span className="flex items-center gap-2">
+                        <span className="min-w-0 truncate" title={report.target_process}>
+                          {report.target_process}
+                        </span>
+                        {report.source_kind && report.source_kind !== 'imported' && (
+                          <span className="shrink-0 rounded border border-[#F59E0B]/50 bg-[#F59E0B]/10 px-1.5 py-0.5 text-[10px] font-bold whitespace-nowrap text-[#FCD34D]">
+                            {report.source_kind === 'demo' ? 'DEMO' : 'SAMPLE'}
+                          </span>
+                        )}
+                      </span>
+                    </td>
+                    <td className="hidden px-3 py-2 text-[#CBD5E1] lg:table-cell">
                       {triggerReasonDisplay(report.trigger.reason)}
                     </td>
                     <td className="px-3 py-2 font-mono font-semibold" style={{ color: sevColor }}>
@@ -276,7 +284,10 @@ export const StutterTable: React.FC<StutterTableProps> = ({
                           style={{ backgroundColor: attrColor }}
                           aria-hidden="true"
                         />
-                        <span className="truncate text-[#F1F5F9]">
+                        <span
+                          className="min-w-0 truncate text-[#F1F5F9]"
+                          title={hypothesisDisplay(topDiag?.hypothesis ?? 'unattributed')}
+                        >
                           {hypothesisDisplay(topDiag?.hypothesis ?? 'unattributed')}
                         </span>
                         {suppressed && (

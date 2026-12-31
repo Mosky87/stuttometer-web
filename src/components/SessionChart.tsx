@@ -5,8 +5,10 @@ import {
   framesToPoints,
   frametimeHistogram,
   percentileCurve,
+  reportMarkerTimes,
 } from '../engine/analysis';
 import { DiagnosticReport, MetricSeverity } from '../engine/types';
+import { exportChartPng, exportLabel } from '../utils/exportPng';
 
 interface SessionChartProps {
   frames: readonly number[];
@@ -17,6 +19,9 @@ interface SessionChartProps {
   overlayFrames?: readonly number[];
   overlayLabel?: string;
   title?: string;
+  /** Filename kind for PNG export, e.g. 'session-chart' or 'compare-ab'. */
+  exportKind?: string;
+  redact?: boolean;
 }
 
 const W = 960;
@@ -31,6 +36,8 @@ export const SessionChart: React.FC<SessionChartProps> = ({
   overlayFrames,
   overlayLabel,
   title = 'Session frametime',
+  exportKind = 'session-chart',
+  redact = false,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [view, setView] = useState<{ from: number; to: number } | null>(null);
@@ -46,22 +53,14 @@ export const SessionChart: React.FC<SessionChartProps> = ({
   const histogram = useMemo(() => frametimeHistogram(frames), [frames]);
   const percentiles = useMemo(() => percentileCurve(frames), [frames]);
 
-  const from = view?.from ?? 0;
-  const to = view?.to ?? Math.max(totalMs, 1);
+  // A zoom window from a previous (longer) session must not survive into a
+  // new one: replacing an 8 s demo with a 1.2 s sample left the frames
+  // squeezed at the left edge of a stale 0.8-7.2 s view.
+  const effectiveView = view && view.from < totalMs && view.to <= totalMs * 1.5 ? view : null;
+  const from = effectiveView?.from ?? 0;
+  const to = effectiveView?.to ?? Math.max(totalMs, 1);
 
-  // Report markers positioned by relative trigger time within the session.
-  const markers = useMemo(() => {
-    if (!reports.length || totalMs <= 0) return [];
-    const base = Math.min(...reports.map((r) => r.trigger.trigger_timestamp_ms));
-    const span = Math.max(...reports.map((r) => r.trigger.trigger_timestamp_ms - base), 1);
-    return reports.map((r) => ({
-      id: r.id,
-      // Map report span onto frame-duration span (imports may lack wall clock).
-      t: ((r.trigger.trigger_timestamp_ms - base) / span) * totalMs,
-      severity: r.severity,
-      duration: r.trigger.duration_ms,
-    }));
-  }, [reports, totalMs]);
+  const markers = useMemo(() => reportMarkerTimes(frames, reports), [frames, reports]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -142,7 +141,8 @@ export const SessionChart: React.FC<SessionChartProps> = ({
   }, [points, overlayPoints, markers, from, to, totalMs, selectedId]);
 
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
-    if (!totalMs) return;
+    // Plain wheel scrolls the page; Ctrl/Cmd+wheel zooms the chart.
+    if (!totalMs || !(e.ctrlKey || e.metaKey)) return;
     e.preventDefault();
     const rect = e.currentTarget.getBoundingClientRect();
     const ratio = (e.clientX - rect.left) / rect.width;
@@ -159,7 +159,7 @@ export const SessionChart: React.FC<SessionChartProps> = ({
   };
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const drag = dragRef.current;
-    if (!drag || view === null) return;
+    if (!drag || effectiveView === null) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const dxMs = ((e.clientX - drag.x) / rect.width) * (drag.to - drag.from);
     const span = drag.to - drag.from;
@@ -207,8 +207,22 @@ export const SessionChart: React.FC<SessionChartProps> = ({
           </span>
           <button
             type="button"
+            disabled={!points.length}
+            onClick={() =>
+              void exportChartPng(canvasRef.current, exportKind, {
+                title,
+                subtitle: `avg ${kpis.avgFps.toFixed(1)} fps · 1% low ${kpis.low1PctFps ? kpis.low1PctFps.toFixed(1) : '—'} fps · max ${kpis.maxFrametimeMs.toFixed(1)} ms · ${kpis.frameCount.toLocaleString()} frames${overlayLabel ? ` · overlay: ${exportLabel(overlayLabel, redact)}` : ''}`,
+                footer: `stuttometer-web (unofficial) · ${new Date().toISOString().slice(0, 10)} · exported locally, no data uploaded`,
+              })
+            }
+            className="rounded border border-[#303A4E] bg-[#1C212C] px-2 py-1 font-semibold text-[#F1F5F9] disabled:opacity-40"
+          >
+            Export PNG
+          </button>
+          <button
+            type="button"
             onClick={resetZoom}
-            disabled={view === null}
+            disabled={effectiveView === null}
             className="rounded border border-[#303A4E] bg-[#1C212C] px-2 py-1 font-semibold text-[#F1F5F9] disabled:opacity-40"
           >
             Reset zoom
@@ -219,7 +233,7 @@ export const SessionChart: React.FC<SessionChartProps> = ({
         ref={canvasRef}
         style={{ width: '100%', height: H }}
         role="img"
-        aria-label={`${title}: ${kpis.frameCount} frames over ${(kpis.durationMs / 1000).toFixed(1)} seconds, average ${kpis.avgFps.toFixed(1)} fps, 1 percent low ${kpis.low1PctFps.toFixed(1)} fps, maximum frametime ${kpis.maxFrametimeMs.toFixed(1)} milliseconds, ${reports.length} stutter markers. Use mouse wheel to zoom, drag to pan, click a marker to select its report.`}
+        aria-label={`${title}: ${kpis.frameCount} frames over ${(kpis.durationMs / 1000).toFixed(1)} seconds, average ${kpis.avgFps.toFixed(1)} fps, 1 percent low ${kpis.low1PctFps.toFixed(1)} fps, maximum frametime ${kpis.maxFrametimeMs.toFixed(1)} milliseconds, ${reports.length} stutter markers. Use Ctrl+mouse wheel to zoom, drag to pan, click a marker to select its report.`}
         onWheel={handleWheel}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -248,6 +262,12 @@ export const SessionChart: React.FC<SessionChartProps> = ({
               />
             ))}
           </div>
+          {histogram.length > 0 && (
+            <div className="mt-0.5 flex justify-between font-mono text-[10px] text-[#64748B]">
+              <span>{histogram[0].fromMs.toFixed(1)} ms</span>
+              <span>{histogram[histogram.length - 1].toMs.toFixed(1)} ms</span>
+            </div>
+          )}
         </div>
         <div aria-label="Percentile frametimes">
           <div className="text-[11px] font-semibold text-[#94A3B8]">Percentiles</div>

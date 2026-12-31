@@ -17,6 +17,7 @@ interface ComparePanelProps {
   onUseCurrent: (slot: 'A' | 'B') => void;
   onClearSlot: (slot: 'A' | 'B') => void;
   currentAvailable: boolean;
+  redact?: boolean;
 }
 
 const fmt = (v: number, unit: string) =>
@@ -29,6 +30,7 @@ export const ComparePanel: React.FC<ComparePanelProps> = ({
   onUseCurrent,
   onClearSlot,
   currentAvailable,
+  redact = false,
 }) => {
   const inputA = useRef<HTMLInputElement | null>(null);
   const inputB = useRef<HTMLInputElement | null>(null);
@@ -165,6 +167,8 @@ export const ComparePanel: React.FC<ComparePanelProps> = ({
             onSelectReport={() => undefined}
             overlayFrames={slotB.frames}
             overlayLabel={slotB.label}
+            exportKind="compare-ab"
+            redact={redact}
           />
         </>
       ) : (
