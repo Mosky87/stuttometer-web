@@ -74,7 +74,13 @@ export function createDefaultGuiConfig(): GuiConfig {
   };
 }
 
-function clampNum(value: unknown, fallback: number, min: number, max: number, roundInt = false): number {
+function clampNum(
+  value: unknown,
+  fallback: number,
+  min: number,
+  max: number,
+  roundInt = false,
+): number {
   const n = typeof value === 'number' ? value : Number(value);
   if (!Number.isFinite(n)) return fallback;
   const clamped = Math.max(min, Math.min(max, n));
@@ -105,16 +111,40 @@ export function sanitizeGuiConfig(raw: unknown): GuiConfig {
   );
 
   const rawFpsFloor =
-    src.target_fps_floor === null || src.target_fps_floor === '' || src.target_fps_floor === undefined
+    src.target_fps_floor === null ||
+    src.target_fps_floor === '' ||
+    src.target_fps_floor === undefined
       ? null
       : clampNum(src.target_fps_floor, 60, 5, 500, true);
 
   return {
-    detection_preset: pickEnum(src.detection_preset, Object.values(DetectionPreset), def.detection_preset),
-    min_report_severity: pickEnum(src.min_report_severity, Object.values(ReportSeverity), def.min_report_severity),
-    min_osd_severity: pickEnum(src.min_osd_severity, Object.values(ReportSeverity), def.min_osd_severity),
-    list_severity_filter: pickEnum(src.list_severity_filter, Object.values(ReportSeverity), def.list_severity_filter),
-    dwm_min_missed_vblanks: clampNum(src.dwm_min_missed_vblanks, def.dwm_min_missed_vblanks, 1, 10, true),
+    detection_preset: pickEnum(
+      src.detection_preset,
+      Object.values(DetectionPreset),
+      def.detection_preset,
+    ),
+    min_report_severity: pickEnum(
+      src.min_report_severity,
+      Object.values(ReportSeverity),
+      def.min_report_severity,
+    ),
+    min_osd_severity: pickEnum(
+      src.min_osd_severity,
+      Object.values(ReportSeverity),
+      def.min_osd_severity,
+    ),
+    list_severity_filter: pickEnum(
+      src.list_severity_filter,
+      Object.values(ReportSeverity),
+      def.list_severity_filter,
+    ),
+    dwm_min_missed_vblanks: clampNum(
+      src.dwm_min_missed_vblanks,
+      def.dwm_min_missed_vblanks,
+      1,
+      10,
+      true,
+    ),
     kernel_frame_stall_min_missed_vblanks: clampNum(
       src.kernel_frame_stall_min_missed_vblanks,
       def.kernel_frame_stall_min_missed_vblanks,
@@ -135,28 +165,79 @@ export function sanitizeGuiConfig(raw: unknown): GuiConfig {
     isr_threshold_us: clampNum(src.isr_threshold_us, def.isr_threshold_us, 50, 50000, true),
     disk_threshold_ms: clampNum(src.disk_threshold_ms, def.disk_threshold_ms, 1, 1000, true),
     cswitch_preempt_ms: clampNum(src.cswitch_preempt_ms, def.cswitch_preempt_ms, 1, 500, true),
-    smi_severity_threshold_ms: clampNum(src.smi_severity_threshold_ms, def.smi_severity_threshold_ms, 10.0, 100.0),
-    d3d12_pso_threshold_ms: clampNum(src.d3d12_pso_threshold_ms, def.d3d12_pso_threshold_ms, 1, 500, true),
-    vram_demoted_threshold_mb: clampNum(src.vram_demoted_threshold_mb, def.vram_demoted_threshold_mb, 1, 1024, true),
-    mem_alloc_threshold_mb: clampNum(src.mem_alloc_threshold_mb, def.mem_alloc_threshold_mb, 1, 1024, true),
-    mem_trim_threshold_mb: clampNum(src.mem_trim_threshold_mb, def.mem_trim_threshold_mb, 1, 1024, true),
-    mem_physical_latency_us: clampNum(src.mem_physical_latency_us, def.mem_physical_latency_us, 50, 50000, true),
+    smi_severity_threshold_ms: clampNum(
+      src.smi_severity_threshold_ms,
+      def.smi_severity_threshold_ms,
+      10.0,
+      100.0,
+    ),
+    d3d12_pso_threshold_ms: clampNum(
+      src.d3d12_pso_threshold_ms,
+      def.d3d12_pso_threshold_ms,
+      1,
+      500,
+      true,
+    ),
+    vram_demoted_threshold_mb: clampNum(
+      src.vram_demoted_threshold_mb,
+      def.vram_demoted_threshold_mb,
+      1,
+      1024,
+      true,
+    ),
+    mem_alloc_threshold_mb: clampNum(
+      src.mem_alloc_threshold_mb,
+      def.mem_alloc_threshold_mb,
+      1,
+      1024,
+      true,
+    ),
+    mem_trim_threshold_mb: clampNum(
+      src.mem_trim_threshold_mb,
+      def.mem_trim_threshold_mb,
+      1,
+      1024,
+      true,
+    ),
+    mem_physical_latency_us: clampNum(
+      src.mem_physical_latency_us,
+      def.mem_physical_latency_us,
+      50,
+      50000,
+      true,
+    ),
 
     target_pid: clampNum(src.target_pid, def.target_pid, 0, 4294967295, true),
-    target_process_name: typeof src.target_process_name === 'string' ? src.target_process_name.slice(0, 128) : def.target_process_name,
+    target_process_name:
+      typeof src.target_process_name === 'string'
+        ? src.target_process_name.slice(0, 128)
+        : def.target_process_name,
     redact: typeof src.redact === 'boolean' ? src.redact : def.redact,
-    auto_save_reports: typeof src.auto_save_reports === 'boolean' ? src.auto_save_reports : def.auto_save_reports,
+    auto_save_reports:
+      typeof src.auto_save_reports === 'boolean' ? src.auto_save_reports : def.auto_save_reports,
     auto_save_mode: pickEnum(src.auto_save_mode, Object.values(AutoSaveMode), def.auto_save_mode),
     output_dir: typeof src.output_dir === 'string' ? src.output_dir : def.output_dir,
 
-    frame_trigger_mode: pickEnum(src.frame_trigger_mode, Object.values(FrameTriggerMode), def.frame_trigger_mode),
+    frame_trigger_mode: pickEnum(
+      src.frame_trigger_mode,
+      Object.values(FrameTriggerMode),
+      def.frame_trigger_mode,
+    ),
     pacing_profile: pickEnum(src.pacing_profile, Object.values(PacingProfile), def.pacing_profile),
     spike_multiplier: clampNum(src.spike_multiplier, def.spike_multiplier, 1.2, 10.0),
     min_spike_delta_ms: clampNum(src.min_spike_delta_ms, def.min_spike_delta_ms, 1.0, 50.0),
     enable_judder_detection:
-      typeof src.enable_judder_detection === 'boolean' ? src.enable_judder_detection : def.enable_judder_detection,
+      typeof src.enable_judder_detection === 'boolean'
+        ? src.enable_judder_detection
+        : def.enable_judder_detection,
     judder_swing_ratio: clampNum(src.judder_swing_ratio, def.judder_swing_ratio, 0.1, 1.0),
-    judder_min_alternations: clampNum(src.judder_min_alternations, def.judder_min_alternations, 1, 50, true),
+    judder_min_alternations: clampNum(
+      src.judder_min_alternations,
+      def.judder_min_alternations,
+      1,
+      50,
+      true,
+    ),
     enable_transition_salience:
       typeof src.enable_transition_salience === 'boolean'
         ? src.enable_transition_salience
@@ -166,9 +247,14 @@ export function sanitizeGuiConfig(raw: unknown): GuiConfig {
     osd_duration_ms: clampNum(src.osd_duration_ms, def.osd_duration_ms, 1000, 15000, true),
     osd_position: pickEnum(src.osd_position, Object.values(OsdPosition), def.osd_position),
 
-    enable_sound_cues: typeof src.enable_sound_cues === 'boolean' ? src.enable_sound_cues : def.enable_sound_cues,
-    hotkey_label: typeof src.hotkey_label === 'string' && src.hotkey_label.trim() ? src.hotkey_label : def.hotkey_label,
-    advanced_unlocked: typeof src.advanced_unlocked === 'boolean' ? src.advanced_unlocked : def.advanced_unlocked,
+    enable_sound_cues:
+      typeof src.enable_sound_cues === 'boolean' ? src.enable_sound_cues : def.enable_sound_cues,
+    hotkey_label:
+      typeof src.hotkey_label === 'string' && src.hotkey_label.trim()
+        ? src.hotkey_label
+        : def.hotkey_label,
+    advanced_unlocked:
+      typeof src.advanced_unlocked === 'boolean' ? src.advanced_unlocked : def.advanced_unlocked,
     present_threshold_manual:
       typeof src.present_threshold_manual === 'boolean'
         ? src.present_threshold_manual
@@ -239,9 +325,10 @@ export function fpsToPresentThresholdMs(fps: number): number {
 }
 
 export function calculateEffectiveStaticThreshold(presentThresholdMs: number): number {
-  const base = Number.isFinite(presentThresholdMs) && presentThresholdMs > 0
-    ? presentThresholdMs
-    : DEFAULT_60HZ_VBLANK_MS;
+  const base =
+    Number.isFinite(presentThresholdMs) && presentThresholdMs > 0
+      ? presentThresholdMs
+      : DEFAULT_60HZ_VBLANK_MS;
   return base * 1.05;
 }
 
@@ -277,8 +364,7 @@ export function classifySeverity(
     return MetricSeverity.NORMAL;
   }
 
-  const effectiveRef =
-    trigger.baseline_avg_ms > 0 ? Math.max(ref, trigger.baseline_avg_ms) : ref;
+  const effectiveRef = trigger.baseline_avg_ms > 0 ? Math.max(ref, trigger.baseline_avg_ms) : ref;
   if (trigger.duration_ms + 0.05 >= 3.0 * effectiveRef) {
     return MetricSeverity.DANGER;
   }
@@ -288,10 +374,7 @@ export function classifySeverity(
   return MetricSeverity.NORMAL;
 }
 
-export function meetsMinSeverity(
-  triggerSev: MetricSeverity,
-  minSev: ReportSeverity,
-): boolean {
+export function meetsMinSeverity(triggerSev: MetricSeverity, minSev: ReportSeverity): boolean {
   switch (minSev) {
     case ReportSeverity.ALL:
       return true;

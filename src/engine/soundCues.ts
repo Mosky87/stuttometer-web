@@ -4,7 +4,9 @@ let audioCtx: AudioContext | null = null;
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
-  const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  const Ctor =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctor) return null;
   if (!audioCtx) {
     try {
@@ -19,7 +21,10 @@ function getAudioContext(): AudioContext | null {
   return audioCtx;
 }
 
-export function playDiagnosticCue(kind: 'start' | 'stop' | 'stutter', severity?: MetricSeverity): void {
+export function playDiagnosticCue(
+  kind: 'start' | 'stop' | 'stutter',
+  severity?: MetricSeverity,
+): void {
   const ctx = getAudioContext();
   if (!ctx) return;
 

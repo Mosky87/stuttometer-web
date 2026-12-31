@@ -23,7 +23,7 @@ import {
   hypothesisDisplay,
   pacingProfileDisplay,
 } from './presets';
-import { redactReport } from './correlator';
+import { REDACTED_PROCESS, redactReport } from './correlator';
 
 export interface BenchmarkInput {
   frameDurationsMs: number[];
@@ -141,7 +141,11 @@ export function detectPeriodicTrend(timestampsMs: readonly number[]): PeriodicTr
           jitter_sec: Math.round(jitterSec * 100) / 100,
           matched_count: m,
           total_count: n,
-          confidence: Math.round(Math.max(0.5, Math.min(0.95, 0.5 + 0.2 * frac + 0.2 * occ + 0.1 * (1 - normJitter))) * 100) / 100,
+          confidence:
+            Math.round(
+              Math.max(0.5, Math.min(0.95, 0.5 + 0.2 * frac + 0.2 * occ + 0.1 * (1 - normJitter))) *
+                100,
+            ) / 100,
         };
       }
     }
@@ -247,9 +251,7 @@ export function computeBenchmarkSummary(input: BenchmarkInput): BenchmarkSummary
     const conf = topDiag?.confidence ?? 0;
     const driverMod =
       topDiag?.evidence.find((e) => e.driver_module)?.driver_module ??
-      (report.attribution === AttributionTag.DWM_COMPOSITION
-        ? 'dwm.exe'
-        : report.target_process);
+      (report.attribution === AttributionTag.DWM_COMPOSITION ? 'dwm.exe' : report.target_process);
 
     const stallMs =
       Number.isFinite(report.trigger.duration_ms) && report.trigger.duration_ms > 0
@@ -319,7 +321,7 @@ export function computeBenchmarkSummary(input: BenchmarkInput): BenchmarkSummary
       }
       return {
         hypothesis: h.hypothesis,
-        top_driver_module: topDriver,
+        top_driver_module: redact && /\.exe$/i.test(topDriver) ? REDACTED_PROCESS : topDriver,
         count: h.count,
         total_stall_ms: h.totalStallMs,
         avg_confidence_pct: h.count > 0 ? (h.totalConf / h.count) * 100.0 : 0,
@@ -369,7 +371,9 @@ export function computeBenchmarkSummary(input: BenchmarkInput): BenchmarkSummary
 
   return {
     schema_version: BENCHMARK_SCHEMA_VERSION,
-    target_process: input.targetProcess || 'All Processes (System-Wide)',
+    target_process: redact
+      ? REDACTED_PROCESS
+      : input.targetProcess || 'All Processes (System-Wide)',
     target_pid: redact ? 0 : input.targetPid,
     is_monitor_all: isMonitorAll,
     duration_ms: input.durationMs,
@@ -418,12 +422,19 @@ export function formatDurationMMSS(durationMs: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+export function escapeMarkdown(value: string): string {
+  return value
+    .replace(/\\/g, '\\\\')
+    .replace(/([`*_{}\x5b\]()|<>])/g, '\\$1')
+    .replace(/\r?\n/g, ' ');
+}
+
 export function benchmarkToMarkdown(summary: BenchmarkSummary): string {
   const lines: string[] = [];
   lines.push('# Stuttometer Session Benchmark Summary');
   lines.push('');
   lines.push(
-    `- **Target Process:** ${summary.target_process} (PID: ${summary.target_pid === 0 ? 'N/A' : summary.target_pid})`,
+    `- **Target Process:** ${escapeMarkdown(summary.redacted ? REDACTED_PROCESS : summary.target_process)} (PID: ${summary.target_pid === 0 ? 'N/A' : summary.target_pid})`,
   );
   lines.push(`- **Duration:** ${formatDurationMMSS(summary.duration_ms)}`);
   lines.push(`- **Total Frames:** ${summary.total_frames.toLocaleString()}`);
@@ -492,7 +503,7 @@ export function benchmarkToMarkdown(summary: BenchmarkSummary): string {
   } else {
     for (const c of summary.culprits) {
       lines.push(
-        `| ${hypothesisDisplay(c.hypothesis)} | ${c.top_driver_module || '-'} | ${c.count} | ${c.total_stall_ms.toFixed(1)} ms | ${c.stall_pct.toFixed(1)}% |`,
+        `| ${escapeMarkdown(hypothesisDisplay(c.hypothesis))} | ${escapeMarkdown(summary.redacted && /\.exe$/i.test(c.top_driver_module) ? REDACTED_PROCESS : c.top_driver_module || '-')} | ${c.count} | ${c.total_stall_ms.toFixed(1)} ms | ${c.stall_pct.toFixed(1)}% |`,
       );
     }
   }
@@ -526,11 +537,14 @@ export function benchmarkToJson(summary: BenchmarkSummary): string {
       presentation_cadence: {
         pacing_profile: summary.pacing_profile,
         binding_floor_source: summary.binding_floor_source,
-        rolling_baseline_ms: summary.binding_floor_source === 'NONE' ? null : summary.rolling_baseline_ms,
+        rolling_baseline_ms:
+          summary.binding_floor_source === 'NONE' ? null : summary.rolling_baseline_ms,
         rolling_fps: summary.binding_floor_source === 'NONE' ? null : summary.rolling_fps,
-        estimated_dynamic_floor_ms: summary.binding_floor_source === 'NONE' ? null : summary.estimated_dynamic_floor_ms,
+        estimated_dynamic_floor_ms:
+          summary.binding_floor_source === 'NONE' ? null : summary.estimated_dynamic_floor_ms,
         static_floor_ms: summary.static_floor_ms,
-        estimated_binding_floor_ms: summary.binding_floor_source === 'NONE' ? null : summary.estimated_binding_floor_ms,
+        estimated_binding_floor_ms:
+          summary.binding_floor_source === 'NONE' ? null : summary.estimated_binding_floor_ms,
       },
       culprits: summary.culprits,
       tag_stats: summary.tag_stats,
@@ -569,16 +583,40 @@ export function exportSessionBundleJson(params: {
   config: GuiConfig;
   redact: boolean;
 }): string {
+  const configSnapshot: GuiConfig = params.redact
+    ? {
+        ...params.config,
+        target_pid: 0,
+        target_process_name: '',
+        output_dir: '',
+      }
+    : params.config;
+  const benchmarkSummary: BenchmarkSummary = params.redact
+    ? {
+        ...params.summary,
+        target_process: REDACTED_PROCESS,
+        target_pid: 0,
+        redacted: true,
+        culprits: params.summary.culprits.map((c) => ({
+          ...c,
+          top_driver_module: /\.exe$/i.test(c.top_driver_module)
+            ? REDACTED_PROCESS
+            : c.top_driver_module,
+        })),
+      }
+    : params.summary;
   const bundle: SessionBundle = {
     session_schema: SESSION_SCHEMA_VERSION,
     tool_version: TOOL_VERSION,
     exported_utc: new Date().toISOString(),
     redacted: params.redact,
-    config_snapshot: params.config,
-    benchmark_summary: params.summary,
-    reports: params.redact
-      ? params.reports.map((r) => redactReport(r))
-      : params.reports,
+    config_snapshot: configSnapshot,
+    benchmark_summary: benchmarkSummary,
+    reports: params.reports.map((r) => {
+      const copy = { ...(params.redact ? redactReport(r) : r) };
+      delete copy.source_kind;
+      return copy;
+    }),
   };
   return JSON.stringify(bundle, null, 2);
 }

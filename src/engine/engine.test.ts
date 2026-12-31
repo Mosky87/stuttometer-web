@@ -1,4 +1,4 @@
-import test from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import {
   applyDetectionPreset,
@@ -216,7 +216,7 @@ test('correlateWindow ranks hypotheses, tags attribution, and applies determinis
   assert.equal(redacted.redacted, true);
   assert.equal(redacted.trigger.target_pid, 1);
   assert.equal(redacted.trigger.target_tid, 2);
-  assert.equal(redacted.target_process, 'Cyberpunk2077.exe');
+  assert.equal(redacted.target_process, '[REDACTED_PROCESS]');
   assert.equal(redacted.diagnoses[0].evidence[0].driver_module, 'nvlddmkm.sys');
   assert.equal(redacted.diagnoses[0].evidence[0].routine_address, '0xfffff8046c318a40');
   assert.ok(redacted.diagnoses[0].summary.includes('[PATH_REDACTED]'));
@@ -401,4 +401,102 @@ test('parseImportedStuttometerTrace handles JSON bundles, multi-line JSONL strea
   assert.equal(trace.reports[0].event_context.policy_applied, true);
   assert.equal(trace.extractedFramesMs.length, report1.frame_timeline.length);
   assert.equal(trace.durationMs, 42000);
+});
+
+test('import clamps untrusted values, recovers trigger fields, and reports warnings', () => {
+  const trace = parseImportedStuttometerTrace(
+    [
+      JSON.stringify({ type: 'header', session_schema: '9.9' }),
+      JSON.stringify({
+        schema_version: '2.0',
+        trigger: {
+          source: 'DWM_GLITCH',
+          reason: 'DWM_COMPOSITOR_GLITCH',
+          duration_ms: 'not-a-number',
+          baseline_avg_ms: -5,
+          judder_alternations: 7,
+          judder_max_swing_q100: 58,
+          missed_vblanks: 3,
+        },
+        severity: 1.6,
+        diagnoses: [
+          {
+            rank: 'x',
+            hypothesis: 'dwm_compositor_stall',
+            confidence: 4,
+            factors: { duration_severity: 2, core_affinity_match: -1, temporal_proximity: 'x' },
+            evidence: [{ secondary_pid: 42, secondary_tid: 43, duration_us: 'x' }],
+          },
+        ],
+        frame_timeline: [{ duration_ms: 'x' }],
+        event_context: { classification: 'GAMEPLAY', confidence: 9 },
+      }),
+      '{broken jsonl',
+    ].join('\n'),
+    1,
+  );
+  const report = trace.reports[0];
+  assert.equal(report.severity, MetricSeverity.DANGER);
+  assert.equal(report.trigger.judder_alternations, 7);
+  assert.equal(report.trigger.judder_max_swing_q100, 58);
+  assert.equal(report.trigger.missed_vblanks, 3);
+  assert.equal(report.diagnoses[0].rank, 1);
+  assert.equal(report.diagnoses[0].confidence, 1);
+  assert.equal(report.diagnoses[0].factors.duration_severity, 1);
+  assert.equal(report.diagnoses[0].factors.core_affinity_match, 0);
+  assert.equal(report.diagnoses[0].evidence[0].secondary_pid, 42);
+  assert.equal(report.diagnoses[0].evidence[0].secondary_tid, 43);
+  assert.ok(Number.isFinite(report.frame_timeline[0].duration_ms));
+  assert.equal(trace.skippedLines, 1);
+  assert.ok(trace.warnings.some((w) => w.includes('Session bundle schema 9.9')));
+  assert.ok(trace.warnings.some((w) => w.includes('Report schema 2.0')));
+  assert.ok(trace.warnings.some((w) => w.includes('skipped')));
+});
+
+test('redacted bundle and markdown do not leak process names or config paths', () => {
+  const cfg = {
+    ...createDefaultGuiConfig(),
+    target_pid: 123,
+    target_process_name: 'SecretGame.exe',
+    output_dir: 'C:\\Users\\Marco\\out',
+    redact: true,
+  };
+  const report = generateSimulatedReport({
+    nextId: 1,
+    scenarioIndex: 1,
+    target: SIMULATED_PROCESSES[1],
+    config: cfg,
+  });
+  assert.ok(report);
+  const summary = computeBenchmarkSummary({
+    frameDurationsMs: [10, 20],
+    reports: [report],
+    durationMs: 1000,
+    targetProcess: 'SecretGame.exe',
+    targetPid: 123,
+    config: cfg,
+    redact: true,
+  });
+  const bundle = exportSessionBundleJson({ reports: [report], summary, config: cfg, redact: true });
+  assert.ok(!bundle.includes('SecretGame.exe'));
+  assert.ok(!bundle.includes('Cyberpunk2077.exe'));
+  assert.ok(!bundle.includes('Marco'));
+  assert.ok(bundle.includes('[REDACTED_PROCESS]'));
+  const md = benchmarkToMarkdown({
+    ...summary,
+    redacted: false,
+    target_process: 'Bad|Name\nNext',
+    culprits: [
+      {
+        hypothesis: 'x|y',
+        top_driver_module: 'drv|er.sys',
+        count: 1,
+        total_stall_ms: 1,
+        avg_confidence_pct: 50,
+        stall_pct: 100,
+      },
+    ],
+  });
+  assert.ok(md.includes('Bad\\|Name Next'));
+  assert.ok(md.includes('drv\\|er.sys'));
 });

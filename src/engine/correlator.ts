@@ -32,18 +32,17 @@ export interface CorrelateCandidate {
 }
 
 export function scoreDiagnosis(candidate: CorrelateCandidate): Diagnosis {
-  const ratio = candidate.threshold_ms > 0
-    ? candidate.observed_ms / candidate.threshold_ms
-    : 1.0;
-  const duration_severity = Math.max(0.25, Math.min(1.0, 0.35 + Math.log2(Math.max(1.0, ratio)) * 0.28));
+  const ratio = candidate.threshold_ms > 0 ? candidate.observed_ms / candidate.threshold_ms : 1.0;
+  const duration_severity = Math.max(
+    0.25,
+    Math.min(1.0, 0.35 + Math.log2(Math.max(1.0, ratio)) * 0.28),
+  );
   const core_affinity_match = candidate.core_match ? 1.0 : 0.45;
   const absOffset = Math.abs(candidate.offset_ms);
   const temporal_proximity = Math.max(0.2, Math.min(1.0, 1.0 - absOffset / 260.0));
 
   const rawConfidence =
-    duration_severity * 0.48 +
-    core_affinity_match * 0.24 +
-    temporal_proximity * 0.28;
+    duration_severity * 0.48 + core_affinity_match * 0.24 + temporal_proximity * 0.28;
 
   return {
     rank: 1,
@@ -93,14 +92,10 @@ export function correlateWindow(params: {
 
   const top = scored[0];
   const attribution =
-    top.confidence >= 0.3
-      ? attributionTagForHypothesis(top.hypothesis)
-      : AttributionTag.UNKNOWN;
+    top.confidence >= 0.3 ? attributionTagForHypothesis(top.hypothesis) : AttributionTag.UNKNOWN;
 
   const vblankRef =
-    params.hardware_vblank_ms > 0
-      ? params.hardware_vblank_ms
-      : params.config.present_threshold_ms;
+    params.hardware_vblank_ms > 0 ? params.hardware_vblank_ms : params.config.present_threshold_ms;
   const severity = classifySeverity(params.trigger, vblankRef);
 
   const contextClass = params.event_context_class ?? EventContextClass.GAMEPLAY;
@@ -166,6 +161,16 @@ export function scrubPaths(input: string): string {
     .replace(/\/(?:Users|home)\/[^\n\r\t"'`,;\]}><]+/g, '[PATH_REDACTED]');
 }
 
+export const REDACTED_PROCESS = '[REDACTED_PROCESS]';
+
+function scrubProcessNames(input: string, names: readonly string[]): string {
+  let out = scrubPaths(input);
+  for (const name of names) {
+    if (name && name.length > 2) out = out.split(name).join(REDACTED_PROCESS);
+  }
+  return out;
+}
+
 export function redactReport(report: DiagnosticReport): DiagnosticReport {
   const pidMap = new Map<number, number>();
   let nextId = 1;
@@ -178,9 +183,14 @@ export function redactReport(report: DiagnosticReport): DiagnosticReport {
     return assigned;
   };
 
+  const processNames = [report.target_process, report.attribution_process].filter(
+    (n) => !/\.(sys|dll)$/i.test(n),
+  );
   return {
     ...report,
     redacted: true,
+    target_process: REDACTED_PROCESS,
+    attribution_process: REDACTED_PROCESS,
     trigger: {
       ...report.trigger,
       target_pid: remap(report.trigger.target_pid),
@@ -189,13 +199,16 @@ export function redactReport(report: DiagnosticReport): DiagnosticReport {
     attribution_pid: remap(report.attribution_pid),
     diagnoses: report.diagnoses.map((d) => ({
       ...d,
-      summary: scrubPaths(d.summary),
+      summary: scrubProcessNames(d.summary, processNames),
       evidence: d.evidence.map((ev) => ({
         ...ev,
         pid: remap(ev.pid),
         secondary_pid: ev.secondary_pid ? remap(ev.secondary_pid) : undefined,
         secondary_tid: ev.secondary_tid ? remap(ev.secondary_tid) : undefined,
-        extra_info: scrubPaths(ev.extra_info),
+        driver_module: /\.exe$/i.test(ev.driver_module)
+          ? REDACTED_PROCESS
+          : scrubProcessNames(ev.driver_module, processNames),
+        extra_info: scrubProcessNames(ev.extra_info, processNames),
       })),
     })),
   };
@@ -211,10 +224,7 @@ export function formatInspectorReport(report: DiagnosticReport, redact: boolean)
       : '1.00';
 
   lines.push(`=== STUTTOMETER DIAGNOSTIC REPORT #${r.id} (Schema v${r.schema_version}) ===`);
-  lines.push(
-    `Timestamp (UTC) : ${r.timestamp_utc}` +
-    (r.redacted ? '  [REDACTED]' : ''),
-  );
+  lines.push(`Timestamp (UTC) : ${r.timestamp_utc}` + (r.redacted ? '  [REDACTED]' : ''));
   lines.push(
     `Target Process  : ${r.target_process} (PID: ${r.trigger.target_pid}, TID: ${r.trigger.target_tid}, Core: ${r.trigger.cpu_core})`,
   );
@@ -230,7 +240,7 @@ export function formatInspectorReport(report: DiagnosticReport, redact: boolean)
   if (r.event_context.classification !== EventContextClass.GAMEPLAY) {
     lines.push(
       `Event Context   : ${r.event_context.classification} (${Math.round(r.event_context.confidence * 100)}% conf` +
-      (r.event_context.policy_applied ? ', suppressed by transition salience)' : ')'),
+        (r.event_context.policy_applied ? ', suppressed by transition salience)' : ')'),
     );
   }
   lines.push(
@@ -272,6 +282,7 @@ export function formatInspectorReport(report: DiagnosticReport, redact: boolean)
 }
 
 export function reportToJsonString(report: DiagnosticReport, redact: boolean): string {
-  const payload = redact ? redactReport(report) : report;
+  const payload = { ...(redact ? redactReport(report) : report) };
+  delete payload.source_kind;
   return JSON.stringify(payload, null, 2);
 }

@@ -308,9 +308,7 @@ export function renderStutterCard(
     });
 
     const xAt = (idx: number) =>
-      pts.length <= 1
-        ? plotX + plotW / 2
-        : plotX + 8 + (idx / (pts.length - 1)) * (plotW - 16);
+      pts.length <= 1 ? plotX + plotW / 2 : plotX + 8 + (idx / (pts.length - 1)) * (plotW - 16);
     const yAt = (ms: number) =>
       plotY + plotH - (Math.min(scale.maxMs, Math.max(0, ms)) / scale.maxMs) * plotH;
 
@@ -378,7 +376,11 @@ export function renderStutterCard(
   // Footer
   ctx.font = '400 10.5px Inter, system-ui, sans-serif';
   ctx.fillStyle = '#64748B';
-  ctx.fillText('Stuttometer - Real-Time Windows ETW Stutter & Glitch Diagnostic Utility', sideM, H - 14);
+  ctx.fillText(
+    'Stuttometer - Real-Time Windows ETW Stutter & Glitch Diagnostic Utility',
+    sideM,
+    H - 14,
+  );
   ctx.textAlign = 'right';
   ctx.fillText('unofficial stuttometer-web - based on xdr0p/stuttometer', W - sideM, H - 14);
   ctx.textAlign = 'left';

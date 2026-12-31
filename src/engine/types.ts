@@ -1,7 +1,7 @@
 // Export identity for this unofficial web dashboard. Schema versions below
 // track the native Stuttometer formats this app reads and writes.
 export const TOOL_NAME = 'stuttometer-web';
-export const TOOL_VERSION = '0.1.0';
+export const TOOL_VERSION = '0.2.0';
 export const REPORT_SCHEMA_VERSION = '1.6';
 export const BENCHMARK_SCHEMA_VERSION = '1.5';
 export const SESSION_SCHEMA_VERSION = '1.1';
@@ -203,8 +203,12 @@ export interface EventContextInfo {
   policy_applied: boolean;
 }
 
+export type ReportOrigin = 'demo' | 'imported' | 'sample';
+
 export interface DiagnosticReport {
   id: number;
+  /** Local UI provenance only; omitted from native report exports where possible. */
+  source_kind?: ReportOrigin;
   schema_version: string;
   tool_version: string;
   timestamp_utc: string;

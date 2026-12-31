@@ -1,5 +1,6 @@
 import {
   AttributionTag,
+  BENCHMARK_SCHEMA_VERSION,
   DiagnosticReport,
   EventContextClass,
   FrameTimelinePoint,
@@ -7,6 +8,7 @@ import {
   MetricSeverity,
   ProviderTier,
   REPORT_SCHEMA_VERSION,
+  SESSION_SCHEMA_VERSION,
   TOOL_VERSION,
   TargetProcessOption,
   TriggerReason,
@@ -306,7 +308,8 @@ const SCENARIOS: StutterScenario[] = [
     buildCandidates: (proc, durMs, core) => [
       {
         hypothesis: 'frame_pacing_judder',
-        summary: 'Sustained 7-frame alternating cadence swing (58% variance) detected across 268.4 ms',
+        summary:
+          'Sustained 7-frame alternating cadence swing (58% variance) detected across 268.4 ms',
         threshold_ms: 120.0,
         observed_ms: durMs,
         core_match: true,
@@ -468,7 +471,8 @@ export function generateSimulatedReport(params: {
 
   const availableScenarios = SCENARIOS.filter((s) => {
     if (s.source === TriggerSource.AUDIO_GLITCH && !config.enable_audio) return false;
-    if (s.source === TriggerSource.FRAME_PACING_JUDDER && !config.enable_judder_detection) return false;
+    if (s.source === TriggerSource.FRAME_PACING_JUDDER && !config.enable_judder_detection)
+      return false;
     return true;
   });
 
@@ -480,10 +484,8 @@ export function generateSimulatedReport(params: {
     scenario.fixedDurationMs !== undefined
       ? scenario.fixedDurationMs
       : Math.round(
-          Math.max(
-            baselineMs * scenario.durationMultiplier,
-            config.present_threshold_ms * 1.45,
-          ) * 10,
+          Math.max(baselineMs * scenario.durationMultiplier, config.present_threshold_ms * 1.45) *
+            10,
         ) / 10;
 
   const now = params.nowMs ?? Date.now();
@@ -517,53 +519,100 @@ export function generateSimulatedReport(params: {
   const candidates = scenario.buildCandidates(activeProc, durationMs, scenario.cpuCore, config);
   const totalEvents = 1480 + ((params.scenarioIndex * 317) % 1900);
 
-  return correlateWindow({
-    id: nextId,
-    timestamp_utc: new Date(now).toISOString().replace('T', ' ').replace(/\.\d+Z$/, ' UTC'),
-    target_process: activeProc.name,
-    trigger,
-    candidates,
-    frame_timeline: timeline,
-    config,
-    hardware_vblank_ms: vblankMs,
-    total_events: totalEvents,
-    event_context_class: scenario.eventContext,
-  });
+  return {
+    ...correlateWindow({
+      id: nextId,
+      timestamp_utc: new Date(now)
+        .toISOString()
+        .replace('T', ' ')
+        .replace(/\.\d+Z$/, ' UTC'),
+      target_process: activeProc.name,
+      trigger,
+      candidates,
+      frame_timeline: timeline,
+      config,
+      hardware_vblank_ms: vblankMs,
+      total_events: totalEvents,
+      event_context_class: scenario.eventContext,
+    }),
+    source_kind: 'demo',
+  };
 }
 
 export interface ImportedTraceResult {
   reports: DiagnosticReport[];
   extractedFramesMs: number[];
   durationMs: number;
+  warnings: string[];
+  skippedLines: number;
+  totalReportsFound: number;
 }
+
+export const MAX_IMPORT_BYTES = 50 * 1024 * 1024;
+export const MAX_IMPORTED_REPORTS = 500;
+export const MAX_EXTRACTED_FRAMES = 16384;
+const MAX_DIAGNOSES_PER_REPORT = 50;
+const MAX_EVIDENCE_PER_DIAGNOSIS = 100;
+const MAX_TIMELINE_POINTS_PER_REPORT = 4096;
+const MAX_STRING_LENGTH = 4096;
 
 const VALID_SOURCES = new Set<string>(Object.values(TriggerSource));
 const VALID_REASONS = new Set<string>(Object.values(TriggerReason));
 const VALID_TIERS = new Set<string>(['minimal', 'standard', 'full']);
 const VALID_CONTEXTS = new Set<string>(Object.values(EventContextClass));
 
+function finiteNum(value: unknown, fallback: number, min: number, max: number): number {
+  const n = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function intNum(value: unknown, fallback: number, min: number, max: number): number {
+  return Math.round(finiteNum(value, fallback, min, max));
+}
+
+function boundedString(value: unknown, fallback: string, max = MAX_STRING_LENGTH): string {
+  return typeof value === 'string' && value.length > 0 ? value.slice(0, max) : fallback;
+}
+
+function optionalInt(value: unknown, min: number, max: number): number | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.round(Math.max(min, Math.min(max, n))) : undefined;
+}
+
+interface NormalizeStats {
+  truncatedDiagnoses: number;
+  truncatedEvidence: number;
+  truncatedTimelinePoints: number;
+}
+
 function normalizeImportedReport(
   raw: Record<string, unknown>,
   assignedId: number,
+  stats: NormalizeStats,
 ): DiagnosticReport {
-  const trig = (raw.trigger ?? {}) as Record<string, unknown>;
-  const durationMs = Number(trig.duration_ms ?? 25.0);
-  const baselineMs = Number(trig.baseline_avg_ms ?? 16.67);
-  const vblankMs = Number(raw.hardware_vblank_ms ?? 16.67);
+  const trig = (raw.trigger && typeof raw.trigger === 'object' ? raw.trigger : {}) as Record<
+    string,
+    unknown
+  >;
+  const durationMs = finiteNum(trig.duration_ms, 25, 0.01, 3_600_000);
+  const baselineMs = finiteNum(trig.baseline_avg_ms, 16.67, 0.01, 10_000);
+  const vblankMs = finiteNum(raw.hardware_vblank_ms, 16.67, 0.01, 10_000);
 
-  const rawSource = String(trig.source ?? '');
+  const rawSource = typeof trig.source === 'string' ? trig.source : '';
   const source = VALID_SOURCES.has(rawSource)
     ? (rawSource as TriggerSource)
     : TriggerSource.DXGI_PRESENT_STUTTER;
-
-  const rawReason = String(trig.reason ?? '');
+  const rawReason = typeof trig.reason === 'string' ? trig.reason : '';
   const reason = VALID_REASONS.has(rawReason)
     ? (rawReason as TriggerReason)
     : TriggerReason.RELATIVE_SPIKE;
 
+  const rawTimestamp = Number(trig.trigger_timestamp_ms);
   const parsedTs =
-    typeof trig.trigger_timestamp_ms === 'number' && Number.isFinite(trig.trigger_timestamp_ms)
-      ? trig.trigger_timestamp_ms
+    Number.isFinite(rawTimestamp) && rawTimestamp > 0
+      ? rawTimestamp
       : typeof raw.timestamp_utc === 'string' && Number.isFinite(Date.parse(raw.timestamp_utc))
         ? Date.parse(raw.timestamp_utc)
         : Date.now();
@@ -571,103 +620,128 @@ function normalizeImportedReport(
   const triggerInfo = {
     source,
     reason,
-    duration_ms: Number.isFinite(durationMs) && durationMs > 0 ? durationMs : 25.0,
-    baseline_avg_ms: Number.isFinite(baselineMs) && baselineMs > 0 ? baselineMs : 16.67,
-    target_pid: Number.isFinite(Number(trig.target_pid)) ? Number(trig.target_pid) : 0,
-    target_tid: Number.isFinite(Number(trig.target_tid)) ? Number(trig.target_tid) : 0,
-    cpu_core: Number.isFinite(Number(trig.cpu_core)) ? Number(trig.cpu_core) : 0,
+    duration_ms: durationMs,
+    baseline_avg_ms: baselineMs,
+    target_pid: intNum(trig.target_pid, 0, 0, 4_294_967_295),
+    target_tid: intNum(trig.target_tid, 0, 0, 4_294_967_295),
+    cpu_core: intNum(trig.cpu_core, 0, 0, 1024),
     trigger_timestamp_ms: parsedTs,
+    judder_alternations: optionalInt(trig.judder_alternations, 0, 100_000),
+    judder_max_swing_q100: optionalInt(trig.judder_max_swing_q100, 0, 100_000),
+    missed_vblanks: optionalInt(trig.missed_vblanks, 0, 100_000),
   };
 
   const diagnosesRaw = Array.isArray(raw.diagnoses) ? raw.diagnoses : [];
-  const diagnoses = diagnosesRaw.map((d, dIdx) => {
-    const diag = (d ?? {}) as Record<string, unknown>;
-    const factors = (diag.factors ?? {}) as Record<string, unknown>;
+  if (diagnosesRaw.length > MAX_DIAGNOSES_PER_REPORT) {
+    stats.truncatedDiagnoses += diagnosesRaw.length - MAX_DIAGNOSES_PER_REPORT;
+  }
+  const diagnoses = diagnosesRaw.slice(0, MAX_DIAGNOSES_PER_REPORT).map((d, dIdx) => {
+    const diag = (d && typeof d === 'object' ? d : {}) as Record<string, unknown>;
+    const factors = (
+      diag.factors && typeof diag.factors === 'object' ? diag.factors : {}
+    ) as Record<string, unknown>;
     const evArr = Array.isArray(diag.evidence) ? diag.evidence : [];
+    if (evArr.length > MAX_EVIDENCE_PER_DIAGNOSIS) {
+      stats.truncatedEvidence += evArr.length - MAX_EVIDENCE_PER_DIAGNOSIS;
+    }
     return {
-      rank: Number(diag.rank ?? dIdx + 1),
-      hypothesis: String(diag.hypothesis ?? 'unattributed'),
-      confidence: Number.isFinite(Number(diag.confidence)) ? Number(diag.confidence) : 0.5,
-      summary: String(diag.summary ?? 'Imported diagnostic hypothesis'),
+      rank: intNum(diag.rank, dIdx + 1, 1, MAX_DIAGNOSES_PER_REPORT),
+      hypothesis: boundedString(diag.hypothesis, 'unattributed', 256),
+      confidence: finiteNum(diag.confidence, 0.5, 0, 1),
+      summary: boundedString(diag.summary, 'Imported diagnostic hypothesis'),
       factors: {
-        duration_severity: Number(factors.duration_severity ?? 0.5),
-        core_affinity_match: Number(factors.core_affinity_match ?? 0.5),
-        temporal_proximity: Number(factors.temporal_proximity ?? 0.5),
+        duration_severity: finiteNum(factors.duration_severity, 0.5, 0, 1),
+        core_affinity_match: finiteNum(factors.core_affinity_match, 0.5, 0, 1),
+        temporal_proximity: finiteNum(factors.temporal_proximity, 0.5, 0, 1),
       },
-      evidence: evArr.map((ev) => {
-        const e = (ev ?? {}) as Record<string, unknown>;
+      evidence: evArr.slice(0, MAX_EVIDENCE_PER_DIAGNOSIS).map((ev) => {
+        const e = (ev && typeof ev === 'object' ? ev : {}) as Record<string, unknown>;
         return {
-          event_type: String(e.event_type ?? 'ETW_EVENT'),
-          driver_module: String(e.driver_module ?? ''),
-          routine_address: String(e.routine_address ?? ''),
-          duration_us: Number(e.duration_us ?? 0),
-          cpu_core: Number(e.cpu_core ?? 0),
-          offset_from_trigger_ms: Number(e.offset_from_trigger_ms ?? 0),
-          extra_info: String(e.extra_info ?? ''),
-          pid: Number(e.pid ?? 0),
+          event_type: boundedString(e.event_type, 'ETW_EVENT', 256),
+          driver_module: boundedString(e.driver_module, '', 512),
+          routine_address: boundedString(e.routine_address, '', 128),
+          duration_us: finiteNum(e.duration_us, 0, 0, 3_600_000_000),
+          cpu_core: intNum(e.cpu_core, 0, 0, 1024),
+          offset_from_trigger_ms: finiteNum(e.offset_from_trigger_ms, 0, -3_600_000, 3_600_000),
+          extra_info: boundedString(e.extra_info, ''),
+          pid: intNum(e.pid, 0, 0, 4_294_967_295),
+          secondary_pid: optionalInt(e.secondary_pid, 0, 4_294_967_295),
+          secondary_tid: optionalInt(e.secondary_tid, 0, 4_294_967_295),
         };
       }),
     };
   });
 
   const topHyp = diagnoses[0]?.hypothesis ?? 'unattributed';
-  const rawAttr = String(raw.attribution ?? '');
+  const rawAttr = typeof raw.attribution === 'string' ? raw.attribution : '';
   const attribution = Object.values(AttributionTag).includes(rawAttr as AttributionTag)
     ? (rawAttr as AttributionTag)
     : attributionTagForHypothesis(topHyp);
 
   const timelineRaw = Array.isArray(raw.frame_timeline) ? raw.frame_timeline : [];
+  if (timelineRaw.length > MAX_TIMELINE_POINTS_PER_REPORT) {
+    stats.truncatedTimelinePoints += timelineRaw.length - MAX_TIMELINE_POINTS_PER_REPORT;
+  }
+  const presentThresholdMs = finiteNum(raw.present_threshold_ms, 16.67, 0.01, 10_000);
   const frame_timeline: FrameTimelinePoint[] =
     timelineRaw.length > 0
-      ? timelineRaw.map((pt, pIdx) => {
-          const p = (pt ?? {}) as Record<string, unknown>;
+      ? timelineRaw.slice(0, MAX_TIMELINE_POINTS_PER_REPORT).map((pt, pIdx) => {
+          const p = (pt && typeof pt === 'object' ? pt : {}) as Record<string, unknown>;
           return {
-            frame_index: Number(p.frame_index ?? pIdx),
-            relative_index: Number(p.relative_index ?? pIdx - Math.floor(timelineRaw.length / 2)),
-            duration_ms: Number(p.duration_ms ?? triggerInfo.baseline_avg_ms),
-            offset_from_trigger_ms: Number(p.offset_from_trigger_ms ?? 0),
-            is_trigger_frame: Boolean(p.is_trigger_frame),
-            is_pacing_stall: Boolean(p.is_pacing_stall),
-            is_relative_spike: Boolean(p.is_relative_spike),
+            frame_index: intNum(p.frame_index, pIdx, -10_000_000, 10_000_000),
+            relative_index: intNum(
+              p.relative_index,
+              pIdx - Math.floor(timelineRaw.length / 2),
+              -10_000_000,
+              10_000_000,
+            ),
+            duration_ms: finiteNum(p.duration_ms, baselineMs, 0.01, 3_600_000),
+            offset_from_trigger_ms: finiteNum(p.offset_from_trigger_ms, 0, -3_600_000, 3_600_000),
+            is_trigger_frame: p.is_trigger_frame === true,
+            is_pacing_stall: p.is_pacing_stall === true,
+            is_relative_spike: p.is_relative_spike === true,
           };
         })
       : buildFrameTimeline(
-          triggerInfo.baseline_avg_ms,
-          triggerInfo.duration_ms,
-          Number(raw.present_threshold_ms ?? 16.67),
-          triggerInfo.reason === TriggerReason.CADENCE_JUDDER,
+          baselineMs,
+          durationMs,
+          presentThresholdMs,
+          reason === TriggerReason.CADENCE_JUDDER,
         );
 
-  const rawSeverity = raw.severity;
-  const severity =
-    typeof rawSeverity === 'number' && rawSeverity >= 0 && rawSeverity <= 2
-      ? (rawSeverity as MetricSeverity)
+  const rawSeverity = Number(raw.severity);
+  const severity: MetricSeverity =
+    raw.severity !== undefined && raw.severity !== null && Number.isFinite(rawSeverity)
+      ? (Math.max(0, Math.min(2, Math.round(rawSeverity))) as MetricSeverity)
       : classifySeverity(triggerInfo, vblankMs);
 
-  const rawTier = String(raw.provider_tier ?? 'standard').toLowerCase();
+  const rawTier = boundedString(raw.provider_tier, 'standard', 32).toLowerCase();
   const provider_tier: ProviderTier = VALID_TIERS.has(rawTier)
     ? (rawTier as ProviderTier)
     : 'standard';
 
-  const rawCtx = (raw.event_context ?? {}) as Record<string, unknown>;
-  const rawCtxClass = String(rawCtx.classification ?? '');
+  const rawCtx = (
+    raw.event_context && typeof raw.event_context === 'object' ? raw.event_context : {}
+  ) as Record<string, unknown>;
+  const rawCtxClass = typeof rawCtx.classification === 'string' ? rawCtx.classification : '';
   const classification = VALID_CONTEXTS.has(rawCtxClass)
     ? (rawCtxClass as EventContextClass)
     : EventContextClass.GAMEPLAY;
 
   return {
     id: assignedId,
-    schema_version: String(raw.schema_version ?? REPORT_SCHEMA_VERSION),
-    tool_version: String(raw.tool_version ?? TOOL_VERSION),
-    timestamp_utc: String(raw.timestamp_utc ?? new Date(parsedTs).toISOString()),
+    source_kind: 'imported',
+    schema_version: boundedString(raw.schema_version, REPORT_SCHEMA_VERSION, 32),
+    tool_version: boundedString(raw.tool_version, TOOL_VERSION, 64),
+    timestamp_utc: boundedString(raw.timestamp_utc, new Date(parsedTs).toISOString(), 128),
     trigger: triggerInfo,
-    target_process: String(raw.target_process ?? 'Unknown.exe'),
-    window_pre_ms: Number(raw.window_pre_ms ?? 250),
-    window_post_ms: Number(raw.window_post_ms ?? 30),
-    present_threshold_ms: Number(raw.present_threshold_ms ?? 16.67),
-    hardware_vblank_ms: Number.isFinite(vblankMs) && vblankMs > 0 ? vblankMs : 16.67,
+    target_process: boundedString(raw.target_process, 'Unknown.exe', 512),
+    window_pre_ms: finiteNum(raw.window_pre_ms, 250, 0, 60_000),
+    window_post_ms: finiteNum(raw.window_post_ms, 30, 0, 60_000),
+    present_threshold_ms: presentThresholdMs,
+    hardware_vblank_ms: vblankMs,
     provider_tier,
-    redacted: Boolean(raw.redacted),
+    redacted: raw.redacted === true,
     severity,
     diagnoses:
       diagnoses.length > 0
@@ -678,20 +752,28 @@ function normalizeImportedReport(
               hypothesis: 'unattributed',
               confidence: 0.3,
               summary: 'Imported report without detailed hypotheses',
-              factors: { duration_severity: 0.3, core_affinity_match: 0.3, temporal_proximity: 0.3 },
+              factors: {
+                duration_severity: 0.3,
+                core_affinity_match: 0.3,
+                temporal_proximity: 0.3,
+              },
               evidence: [],
             },
           ],
     attribution,
-    attribution_pid: Number(raw.attribution_pid ?? triggerInfo.target_pid),
-    attribution_process: String(raw.attribution_process ?? raw.target_process ?? ''),
+    attribution_pid: intNum(raw.attribution_pid, triggerInfo.target_pid, 0, 4_294_967_295),
+    attribution_process: boundedString(
+      raw.attribution_process,
+      boundedString(raw.target_process, '', 512),
+      512,
+    ),
     frame_timeline,
-    total_events: Number(raw.total_events ?? 0),
-    dropped_events: Number(raw.dropped_events ?? 0),
+    total_events: intNum(raw.total_events, 0, 0, 2_147_483_647),
+    dropped_events: intNum(raw.dropped_events, 0, 0, 2_147_483_647),
     event_context: {
       classification,
-      confidence: Number.isFinite(Number(rawCtx.confidence)) ? Number(rawCtx.confidence) : 0.9,
-      policy_applied: Boolean(rawCtx.policy_applied),
+      confidence: finiteNum(rawCtx.confidence, 0.9, 0, 1),
+      policy_applied: rawCtx.policy_applied === true,
     },
   };
 }
@@ -699,50 +781,73 @@ function normalizeImportedReport(
 /**
  * Parses single DiagnosticReport JSON (v1.6), SessionBundle JSON (v1.1),
  * or multi-line JSONL session bundles (stutto_session_*.jsonl).
+ * Untrusted values are clamped, cardinality is capped, and every lossy
+ * step is surfaced in `warnings` instead of happening silently.
  */
 export function parseImportedStuttometerTrace(
   rawText: string,
   startingId: number,
 ): ImportedTraceResult {
+  if (rawText.length > MAX_IMPORT_BYTES) {
+    throw new Error('Trace file is too large (maximum 50 MB).');
+  }
   const trimmed = rawText.trim();
   if (!trimmed) {
-    throw new Error('Selected trace file is empty');
+    throw new Error('Selected trace file is empty.');
   }
 
   const rawReports: Record<string, unknown>[] = [];
+  const warnings: string[] = [];
   let durationMs = 0;
+  let skippedLines = 0;
 
-  const trySingleJson = (): boolean => {
-    try {
-      const parsed: unknown = JSON.parse(trimmed);
-      if (!parsed || typeof parsed !== 'object') return false;
-      const obj = parsed as Record<string, unknown>;
-
-      if (Array.isArray(obj.reports)) {
-        for (const item of obj.reports) {
-          if (item && typeof item === 'object') {
-            rawReports.push(item as Record<string, unknown>);
-          }
-        }
-        const bench = obj.benchmark_summary as Record<string, unknown> | undefined;
-        if (bench && typeof bench.duration_ms === 'number' && Number.isFinite(bench.duration_ms)) {
-          durationMs = bench.duration_ms;
-        }
-        return true;
-      }
-
-      if (obj.trigger && typeof obj.trigger === 'object') {
-        rawReports.push(obj);
-        return true;
-      }
-      return false;
-    } catch {
-      return false;
+  const checkSchema = (label: string, actual: unknown, expected: string) => {
+    if (actual !== undefined && actual !== null && String(actual) !== expected) {
+      warnings.push(
+        `${label} schema ${String(actual).slice(0, 32)} differs from supported ${expected}; values were imported defensively.`,
+      );
     }
   };
 
-  if (!trySingleJson()) {
-    // Attempt multi-line JSONL / NDJSON session bundle parsing
+  const ingestBundle = (obj: Record<string, unknown>) => {
+    checkSchema('Session bundle', obj.session_schema, SESSION_SCHEMA_VERSION);
+    const bench = obj.benchmark_summary as Record<string, unknown> | undefined;
+    if (bench && typeof bench === 'object') {
+      checkSchema('Benchmark', bench.schema_version, BENCHMARK_SCHEMA_VERSION);
+      durationMs = finiteNum(bench.duration_ms, durationMs, 0, 86_400_000);
+    }
+    if (Array.isArray(obj.reports)) {
+      for (const item of obj.reports) {
+        if (item && typeof item === 'object') rawReports.push(item as Record<string, unknown>);
+        else skippedLines += 1;
+      }
+    }
+  };
+
+  let singleJsonParsed = false;
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const obj = parsed as Record<string, unknown>;
+      if (Array.isArray(obj.reports)) {
+        ingestBundle(obj);
+        singleJsonParsed = true;
+      } else if (obj.trigger && typeof obj.trigger === 'object') {
+        rawReports.push(obj);
+        singleJsonParsed = true;
+      }
+    } else if (Array.isArray(parsed)) {
+      for (const item of parsed) {
+        if (item && typeof item === 'object') rawReports.push(item as Record<string, unknown>);
+        else skippedLines += 1;
+      }
+      singleJsonParsed = rawReports.length > 0;
+    }
+  } catch {
+    singleJsonParsed = false;
+  }
+
+  if (!singleJsonParsed) {
     const lines = trimmed.split(/\r?\n/).filter((l) => l.trim().length > 0);
     let parsedAnyLine = false;
     for (const line of lines) {
@@ -750,44 +855,128 @@ export function parseImportedStuttometerTrace(
       try {
         item = JSON.parse(line);
       } catch {
+        skippedLines += 1;
         continue;
       }
-      if (!item || typeof item !== 'object') continue;
+      if (!item || typeof item !== 'object') {
+        skippedLines += 1;
+        continue;
+      }
       parsedAnyLine = true;
       const obj = item as Record<string, unknown>;
-
-      // Handle wrapped JSONL lines like { type: "report", report: {...} } or bare report objects
       if (obj.report && typeof obj.report === 'object') {
         rawReports.push(obj.report as Record<string, unknown>);
       } else if (obj.trigger && typeof obj.trigger === 'object') {
         rawReports.push(obj);
-      } else if (obj.type === 'summary' && typeof obj.duration_ms === 'number') {
-        durationMs = obj.duration_ms;
+      } else if (Array.isArray(obj.reports)) {
+        ingestBundle(obj);
+      } else if (obj.type === 'header') {
+        checkSchema('Session bundle', obj.session_schema, SESSION_SCHEMA_VERSION);
+      } else if (obj.type === 'summary') {
+        checkSchema('Benchmark', obj.schema_version, BENCHMARK_SCHEMA_VERSION);
+        durationMs = finiteNum(obj.duration_ms, durationMs, 0, 86_400_000);
       } else if (obj.benchmark_summary && typeof obj.benchmark_summary === 'object') {
         const b = obj.benchmark_summary as Record<string, unknown>;
-        if (typeof b.duration_ms === 'number') durationMs = b.duration_ms;
+        checkSchema('Benchmark', b.schema_version, BENCHMARK_SCHEMA_VERSION);
+        durationMs = finiteNum(b.duration_ms, durationMs, 0, 86_400_000);
+      } else {
+        skippedLines += 1;
       }
     }
-    if (!parsedAnyLine || rawReports.length === 0) {
-      throw new Error('File is not a recognized Stuttometer JSON or JSONL report/session bundle');
+    if (!parsedAnyLine) {
+      throw new Error('File is not valid JSON or JSONL.');
+    }
+    if (rawReports.length === 0) {
+      throw new Error(
+        'File is valid JSON/JSONL but is not a recognized Stuttometer report or session bundle.',
+      );
     }
   }
 
-  const reports = rawReports.map((raw, idx) => normalizeImportedReport(raw, startingId + idx));
+  if (rawReports.length === 0) {
+    throw new Error('No diagnostic reports found in the selected file.');
+  }
+
+  const totalReportsFound = rawReports.length;
+  const reportSchemas = new Set<string>();
+  for (const raw of rawReports) {
+    if (raw.schema_version !== undefined && String(raw.schema_version) !== REPORT_SCHEMA_VERSION) {
+      reportSchemas.add(String(raw.schema_version).slice(0, 32));
+    }
+  }
+  for (const schema of reportSchemas) {
+    warnings.push(
+      `Report schema ${schema} differs from supported ${REPORT_SCHEMA_VERSION}; values were imported defensively.`,
+    );
+  }
+  if (totalReportsFound > MAX_IMPORTED_REPORTS) {
+    warnings.push(
+      `Only the first ${MAX_IMPORTED_REPORTS} of ${totalReportsFound} reports were imported (session cap).`,
+    );
+  }
+  if (skippedLines > 0) {
+    warnings.push(
+      `${skippedLines} invalid or unrecognized line${skippedLines === 1 ? '' : 's'} skipped.`,
+    );
+  }
+
+  const stats: NormalizeStats = {
+    truncatedDiagnoses: 0,
+    truncatedEvidence: 0,
+    truncatedTimelinePoints: 0,
+  };
+  const reports = rawReports
+    .slice(0, MAX_IMPORTED_REPORTS)
+    .map((raw, idx) => normalizeImportedReport(raw, startingId + idx, stats));
+  if (stats.truncatedDiagnoses > 0) {
+    warnings.push(`${stats.truncatedDiagnoses} diagnoses beyond the per-report cap were dropped.`);
+  }
+  if (stats.truncatedEvidence > 0) {
+    warnings.push(
+      `${stats.truncatedEvidence} evidence items beyond the per-diagnosis cap were dropped.`,
+    );
+  }
+  if (stats.truncatedTimelinePoints > 0) {
+    warnings.push(
+      `${stats.truncatedTimelinePoints} frame timeline points beyond the per-report cap were dropped; percentiles may be approximate.`,
+    );
+  }
+
   const extractedFramesMs: number[] = [];
+  let totalExtracted = 0;
   for (const r of reports) {
     for (const pt of r.frame_timeline) {
       if (Number.isFinite(pt.duration_ms) && pt.duration_ms > 0) {
-        extractedFramesMs.push(pt.duration_ms);
+        totalExtracted += 1;
+        if (extractedFramesMs.length < MAX_EXTRACTED_FRAMES) {
+          extractedFramesMs.push(pt.duration_ms);
+        }
       }
     }
+  }
+  if (totalExtracted > MAX_EXTRACTED_FRAMES) {
+    warnings.push(
+      `Frame timeline truncated to ${MAX_EXTRACTED_FRAMES} of ${totalExtracted} frames for benchmark KPIs; percentiles may be approximate.`,
+    );
+  }
+  if (reports.length > 1) {
+    warnings.push(
+      'Benchmark frames come from overlapping per-report timelines, so session KPIs are indicative.',
+    );
   }
 
   if (durationMs <= 0 && extractedFramesMs.length > 0) {
     durationMs = extractedFramesMs.reduce((sum, d) => sum + d, 0);
   }
 
-  return { reports, extractedFramesMs, durationMs };
+  return {
+    reports,
+    extractedFramesMs,
+    durationMs: finiteNum(durationMs, 0, 0, 86_400_000),
+    warnings: [...new Set(warnings)],
+    skippedLines,
+    totalReportsFound,
+  };
 }
 
 export function parseImportedStuttometerJson(
