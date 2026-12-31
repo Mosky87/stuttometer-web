@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BenchmarkSummary,
   DiagnosticReport,
@@ -21,18 +21,33 @@ import { FrameRingBuffer } from './engine/ringBuffer';
 import {
   generateSimulatedBatchFrames,
   generateSimulatedReport,
-  ImportedTraceResult,
   MAX_IMPORT_BYTES,
-  parseImportedStuttometerTrace,
   SIMULATED_PROCESSES,
 } from './engine/simulator';
+import { AnyImportResult, parseImport } from './utils/importClient';
+import { distinctValues, EMPTY_FILTERS, filterReports, ReportFilters } from './engine/analysis';
+import {
+  clearSavedSession,
+  loadSession,
+  PersistedSession,
+  saveSession,
+} from './utils/sessionStore';
 import { buildSampleTraceJson } from './engine/sampleTrace';
 import { playDiagnosticCue } from './engine/soundCues';
 import { StutterTable } from './components/StutterTable';
 import { ReportInspector } from './components/ReportInspector';
-import { SessionSummaryModal } from './components/SessionSummaryModal';
-import { SettingsModal } from './components/SettingsModal';
-import { StutterCardModal } from './components/StutterCardModal';
+import { SessionChart } from './components/SessionChart';
+import { ComparePanel, CompareSlot } from './components/ComparePanel';
+
+const SessionSummaryModal = lazy(() =>
+  import('./components/SessionSummaryModal').then((m) => ({ default: m.SessionSummaryModal })),
+);
+const SettingsModal = lazy(() =>
+  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal })),
+);
+const StutterCardModal = lazy(() =>
+  import('./components/StutterCardModal').then((m) => ({ default: m.StutterCardModal })),
+);
 import { OsdToast } from './components/OsdToast';
 import { useModalA11y } from './utils/useModalA11y';
 
@@ -46,7 +61,7 @@ interface Notice {
 }
 type SessionOrigin = 'empty' | 'demo' | 'imported' | 'sample' | 'mixed';
 interface PendingImport {
-  result: ImportedTraceResult;
+  result: AnyImportResult;
   fileName: string;
   origin: 'imported' | 'sample';
 }
@@ -83,6 +98,15 @@ export const App: React.FC = () => {
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
   const [pendingDemoStart, setPendingDemoStart] = useState<boolean>(false);
   const [isDragActive, setIsDragActive] = useState<boolean>(false);
+  const [sessionFrames, setSessionFrames] = useState<number[]>([]);
+  const [filters, setFilters] = useState<ReportFilters>(EMPTY_FILTERS);
+  const [showChart, setShowChart] = useState<boolean>(true);
+  const [showCompare, setShowCompare] = useState<boolean>(false);
+  const [slotA, setSlotA] = useState<CompareSlot | null>(null);
+  const [slotB, setSlotB] = useState<CompareSlot | null>(null);
+  const [importProgress, setImportProgress] = useState<number | null>(null);
+  const [restoreCandidate, setRestoreCandidate] = useState<PersistedSession | null>(null);
+  const sessionLabelRef = useRef<string>('');
 
   const [summaryOpen, setSummaryOpen] = useState<boolean>(false);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
@@ -176,6 +200,9 @@ export const App: React.FC = () => {
       osdTimerRef.current = null;
     }
     frameRingRef.current.clear();
+    setSessionFrames([]);
+    setFilters(EMPTY_FILTERS);
+    void clearSavedSession();
     setReports([]);
     setFrameCount(0);
     setElapsedMs(0);
@@ -196,6 +223,7 @@ export const App: React.FC = () => {
       // A new target starts a new session: reports, frames and timer never mix across targets.
       const hadSession = reports.length > 0 || frameCount > 0 || elapsedMs > 0;
       frameRingRef.current.clear();
+      setSessionFrames([]);
       setFrameCount(0);
       setElapsedMs(0);
       setReports([]);
@@ -259,6 +287,7 @@ export const App: React.FC = () => {
       );
       frameSeedRef.current += framesPerTick;
       frameRingRef.current.pushBatch(batch);
+      setSessionFrames((prev) => [...prev, ...batch].slice(-100_000));
 
       msSinceLastStutter += deltaMs;
       const cadenceThreshold = Math.max(2200, cfg.cooldown_ms + 1400);
@@ -321,8 +350,14 @@ export const App: React.FC = () => {
           warnings.push('Demo reports and imported reports are now mixed in one session.');
         }
       }
+      sessionLabelRef.current = fileName;
+      if (mode === 'replace') {
+        setSessionFrames(result.extractedFramesMs.slice(-100_000));
+      } else if (result.extractedFramesMs.length > 0) {
+        setSessionFrames((prev) => [...prev, ...result.extractedFramesMs].slice(-100_000));
+      }
       if (result.extractedFramesMs.length > 0) {
-        frameRingRef.current.pushBatch(result.extractedFramesMs);
+        frameRingRef.current.pushBatch(result.extractedFramesMs.slice(-16384));
       }
       setFrameCount(frameRingRef.current.size);
       const retainedIds = new Set(
@@ -343,7 +378,7 @@ export const App: React.FC = () => {
   );
 
   const queueImport = useCallback(
-    (result: ImportedTraceResult, fileName: string, origin: 'imported' | 'sample') => {
+    (result: AnyImportResult, fileName: string, origin: 'imported' | 'sample') => {
       const pending = { result, fileName, origin };
       if (reports.length === 0 && frameCount === 0 && elapsedMs === 0 && !isCapturing) {
         applyImport(pending, 'replace');
@@ -364,25 +399,28 @@ export const App: React.FC = () => {
           });
           return;
         }
+        setImportProgress(10);
         const text = await file.text();
-        const result = parseImportedStuttometerTrace(text, nextReportIdRef.current);
+        const result = await parseImport(text, nextReportIdRef.current, setImportProgress);
+        setImportProgress(null);
         queueImport(result, file.name, 'imported');
       } catch (err) {
+        setImportProgress(null);
         setImportNotice({
           kind: 'error',
           text:
             err instanceof Error
               ? `Import error: ${err.message}`
-              : 'Import error: failed to parse JSON or JSONL trace file.',
+              : 'Import error: failed to parse trace or CSV file.',
         });
       }
     },
     [queueImport],
   );
 
-  const loadSampleTrace = useCallback(() => {
+  const loadSampleTrace = useCallback(async () => {
     try {
-      const result = parseImportedStuttometerTrace(buildSampleTraceJson(), nextReportIdRef.current);
+      const result = await parseImport(buildSampleTraceJson(), nextReportIdRef.current);
       queueImport(result, 'sample trace', 'sample');
     } catch (err) {
       setImportNotice({
@@ -419,8 +457,23 @@ export const App: React.FC = () => {
   };
 
   const filteredReports = useMemo(() => {
-    return reports.filter((r) => meetsMinSeverity(r.severity, config.list_severity_filter));
-  }, [reports, config.list_severity_filter]);
+    const bySeverity = reports.filter((r) =>
+      meetsMinSeverity(r.severity, config.list_severity_filter),
+    );
+    return filterReports(bySeverity, filters);
+  }, [reports, config.list_severity_filter, filters]);
+  const filterProcesses = useMemo(
+    () => distinctValues(reports.map((r) => r.target_process)),
+    [reports],
+  );
+  const filterHypotheses = useMemo(
+    () => distinctValues(reports.map((r) => r.diagnoses[0]?.hypothesis ?? '')),
+    [reports],
+  );
+  const filterAttributions = useMemo(
+    () => distinctValues(reports.map((r) => r.attribution)),
+    [reports],
+  );
 
   const selectedReport = useMemo(() => {
     return filteredReports.find((r) => r.id === selectedReportId) ?? filteredReports[0] ?? null;
@@ -430,6 +483,84 @@ export const App: React.FC = () => {
     () => reports.filter((r) => r.trigger.source === TriggerSource.AUDIO_GLITCH).length,
     [reports],
   );
+
+  // Restore previous imported/sample session from IndexedDB (never demo data).
+  useEffect(() => {
+    let cancelled = false;
+    void loadSession().then((saved) => {
+      if (!cancelled && saved && (saved.reports.length > 0 || saved.frames.length > 0)) {
+        setRestoreCandidate(saved);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (sessionOrigin === 'empty' || sessionOrigin === 'demo' || isCapturing) return;
+    if (reports.length === 0 && sessionFrames.length === 0) return;
+    const timer = window.setTimeout(() => {
+      void saveSession({
+        savedAt: Date.now(),
+        origin: sessionOrigin,
+        label: sessionLabelRef.current || 'Imported session',
+        reports,
+        frames: sessionFrames,
+        elapsedMs,
+      }).catch(() => undefined);
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [reports, sessionFrames, elapsedMs, sessionOrigin, isCapturing]);
+
+  const restoreSavedSession = useCallback(() => {
+    const saved = restoreCandidate;
+    if (!saved) return;
+    frameRingRef.current.clear();
+    frameRingRef.current.pushBatch(saved.frames.slice(-16384));
+    setSessionFrames(saved.frames);
+    setReports(saved.reports);
+    setElapsedMs(saved.elapsedMs);
+    setFrameCount(frameRingRef.current.size);
+    setSessionOrigin(saved.origin);
+    sessionLabelRef.current = saved.label;
+    nextReportIdRef.current = saved.reports.reduce((max, r) => Math.max(max, r.id), 0) + 1;
+    setSelectedReportId(saved.reports[0]?.id ?? null);
+    setRestoreCandidate(null);
+    setImportNotice({
+      kind: 'success',
+      text: `Restored previous session (${saved.label}) from ${new Date(saved.savedAt).toLocaleString()}.`,
+    });
+  }, [restoreCandidate]);
+
+  const loadCompareSlot = useCallback(async (slot: 'A' | 'B', file: File) => {
+    try {
+      if (file.size > MAX_IMPORT_BYTES) throw new Error('File is larger than the 50 MB limit.');
+      setImportProgress(10);
+      const text = await file.text();
+      const result = await parseImport(text, 1, setImportProgress);
+      setImportProgress(null);
+      const entry: CompareSlot = {
+        label: file.name,
+        frames: result.extractedFramesMs,
+        reports: result.reports,
+        durationMs: result.durationMs,
+      };
+      if (slot === 'A') setSlotA(entry);
+      else setSlotB(entry);
+      setImportNotice({
+        kind: result.warnings.length ? 'warning' : 'success',
+        text: `Loaded session ${slot} from ${file.name}.${result.warnings.length ? ` ${result.warnings.join(' ')}` : ''}`,
+      });
+    } catch (err) {
+      setImportProgress(null);
+      setImportNotice({
+        kind: 'error',
+        text:
+          err instanceof Error ? `Compare import error: ${err.message}` : 'Compare import error.',
+      });
+    }
+  }, []);
 
   const buildCurrentSummary = useCallback((): BenchmarkSummary => {
     return computeBenchmarkSummary({
@@ -493,7 +624,7 @@ export const App: React.FC = () => {
           <div className="rounded-lg border-2 border-dashed border-[#10B981] bg-[#161A22] px-8 py-6 text-center shadow-2xl">
             <div className="text-sm font-semibold text-white">Drop Stuttometer Trace File</div>
             <div className="mt-1 text-xs text-[#94A3B8]">
-              Supports JSON Diagnostic Reports (v1.6), Session Bundles (v1.1), and JSONL streams
+              Supports Stuttometer JSON/JSONL traces and CapFrameX / PresentMon CSV
             </div>
           </div>
         </div>
@@ -503,7 +634,7 @@ export const App: React.FC = () => {
       <input
         ref={fileInputRef}
         type="file"
-        accept=".json,.jsonl,application/json"
+        accept=".json,.jsonl,.csv,application/json,text/csv"
         className="hidden"
         onChange={handleImportFile}
       />
@@ -571,7 +702,7 @@ export const App: React.FC = () => {
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            title="Import an exported Stuttometer JSON report, session bundle, or JSONL stream"
+            title="Import a Stuttometer JSON/JSONL trace or CapFrameX/PresentMon CSV"
             className="rounded border border-[#303A4E] bg-[#1C212C] px-3.5 py-1.5 text-xs font-semibold text-[#F1F5F9] transition hover:bg-[#262D3D]"
           >
             Import Trace
@@ -603,6 +734,27 @@ export const App: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2.5">
+          {importProgress !== null && (
+            <span className="text-xs text-[#93C5FD]" role="status">
+              Importing… {importProgress}%
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowChart((v) => !v)}
+            aria-pressed={showChart}
+            className="rounded border border-[#303A4E] bg-[#1C212C] px-4 py-1.5 text-xs font-semibold text-[#F1F5F9] transition hover:bg-[#262D3D]"
+          >
+            Chart
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowCompare((v) => !v)}
+            aria-pressed={showCompare}
+            className="rounded border border-[#303A4E] bg-[#1C212C] px-4 py-1.5 text-xs font-semibold text-[#F1F5F9] transition hover:bg-[#262D3D]"
+          >
+            Compare A/B
+          </button>
           <button
             type="button"
             onClick={() => setSummaryOpen(true)}
@@ -680,6 +832,143 @@ export const App: React.FC = () => {
             </span>
           </span>
         </div>
+      </div>
+
+      {restoreCandidate && reports.length === 0 && !isCapturing && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-[#262D3C] bg-[#1C212C] px-4 py-2 text-xs text-[#E2E8F0]"
+          role="status"
+        >
+          <span>
+            Previous session available: {restoreCandidate.label} ({restoreCandidate.reports.length}{' '}
+            reports, {restoreCandidate.frames.length.toLocaleString()} frames, saved{' '}
+            {new Date(restoreCandidate.savedAt).toLocaleString()}).
+          </span>
+          <span className="flex gap-2">
+            <button
+              type="button"
+              onClick={restoreSavedSession}
+              className="rounded bg-[#10B981] px-3 py-1 font-bold text-[#062217]"
+            >
+              Restore
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setRestoreCandidate(null);
+                void clearSavedSession();
+              }}
+              className="rounded border border-[#303A4E] bg-[#161A22] px-3 py-1 font-semibold"
+            >
+              Discard
+            </button>
+          </span>
+        </div>
+      )}
+
+      {showChart && (
+        <SessionChart
+          frames={sessionFrames}
+          reports={reports}
+          selectedId={selectedReport?.id ?? null}
+          onSelectReport={(id) => setSelectedReportId(id)}
+        />
+      )}
+      {showCompare && (
+        <ComparePanel
+          slotA={slotA}
+          slotB={slotB}
+          currentAvailable={sessionFrames.length > 0 || reports.length > 0}
+          onLoadSlot={(slot, file) => void loadCompareSlot(slot, file)}
+          onUseCurrent={(slot) => {
+            const entry: CompareSlot = {
+              label: sessionLabelRef.current || 'Current session',
+              frames: [...sessionFrames],
+              reports: [...reports],
+              durationMs: elapsedMs,
+            };
+            if (slot === 'A') setSlotA(entry);
+            else setSlotB(entry);
+          }}
+          onClearSlot={(slot) => (slot === 'A' ? setSlotA(null) : setSlotB(null))}
+        />
+      )}
+
+      {/* Advanced filters */}
+      <div
+        className="flex flex-wrap items-center gap-2 border-b border-[#262D3C] bg-[#161A22]/60 px-4 py-2"
+        aria-label="Report filters"
+      >
+        <input
+          type="search"
+          value={filters.query}
+          onChange={(e) => setFilters((f) => ({ ...f, query: e.target.value }))}
+          placeholder="Search reports…"
+          aria-label="Search reports"
+          className="min-w-[180px] rounded border border-[#303A4E] bg-[#13161D] px-3 py-1.5 text-xs text-[#F1F5F9] outline-none focus:border-[#10B981]"
+        />
+        {(
+          [
+            ['process', 'All processes', filterProcesses],
+            ['hypothesis', 'All hypotheses', filterHypotheses],
+            ['attribution', 'All attributions', filterAttributions],
+          ] as const
+        ).map(([key, label, options]) => (
+          <select
+            key={key}
+            value={filters[key]}
+            aria-label={label}
+            onChange={(e) => setFilters((f) => ({ ...f, [key]: e.target.value }))}
+            className="rounded border border-[#303A4E] bg-[#13161D] px-2 py-1.5 text-xs text-[#F1F5F9] outline-none focus:border-[#10B981]"
+          >
+            <option value="">{label}</option>
+            {options.map((opt) => (
+              <option key={opt} value={opt}>
+                {opt}
+              </option>
+            ))}
+          </select>
+        ))}
+        <label className="flex items-center gap-1 text-xs text-[#94A3B8]">
+          From min
+          <input
+            type="number"
+            min={0}
+            value={filters.fromMinute ?? ''}
+            onChange={(e) =>
+              setFilters((f) => ({
+                ...f,
+                fromMinute: e.target.value === '' ? null : Number(e.target.value),
+              }))
+            }
+            className="w-16 rounded border border-[#303A4E] bg-[#13161D] px-2 py-1.5 text-xs text-[#F1F5F9]"
+          />
+        </label>
+        <label className="flex items-center gap-1 text-xs text-[#94A3B8]">
+          To min
+          <input
+            type="number"
+            min={0}
+            value={filters.toMinute ?? ''}
+            onChange={(e) =>
+              setFilters((f) => ({
+                ...f,
+                toMinute: e.target.value === '' ? null : Number(e.target.value),
+              }))
+            }
+            className="w-16 rounded border border-[#303A4E] bg-[#13161D] px-2 py-1.5 text-xs text-[#F1F5F9]"
+          />
+        </label>
+        <span className="text-xs text-[#94A3B8]" role="status">
+          {filteredReports.length} of {reports.length} reports
+        </span>
+        <button
+          type="button"
+          onClick={() => setFilters(EMPTY_FILTERS)}
+          className="rounded border border-[#303A4E] bg-[#1C212C] px-3 py-1.5 text-xs font-semibold text-[#F1F5F9]"
+        >
+          Reset filters
+        </button>
       </div>
 
       {/* Main Split Workspace */}
@@ -778,32 +1067,34 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Modals & Overlays */}
-      <SessionSummaryModal
-        open={summaryOpen}
-        summary={benchmarkSummary}
-        reportCount={reports.length}
-        onExportBundle={handleExportBundle}
-        onReset={handleClear}
-        onClose={() => setSummaryOpen(false)}
-      />
-
-      {settingsOpen && (
-        <SettingsModal
-          open={settingsOpen}
-          config={config}
-          displayHz={activeTarget.display_hz}
-          onSave={(nextCfg) => setConfig(nextCfg)}
-          onClose={() => setSettingsOpen(false)}
+      {/* Modals & Overlays (code-split) */}
+      <Suspense fallback={null}>
+        <SessionSummaryModal
+          open={summaryOpen}
+          summary={benchmarkSummary}
+          reportCount={reports.length}
+          onExportBundle={handleExportBundle}
+          onReset={handleClear}
+          onClose={() => setSummaryOpen(false)}
         />
-      )}
 
-      <StutterCardModal
-        open={cardModalOpen}
-        report={selectedReport}
-        redact={config.redact}
-        onClose={() => setCardModalOpen(false)}
-      />
+        {settingsOpen && (
+          <SettingsModal
+            open={settingsOpen}
+            config={config}
+            displayHz={activeTarget.display_hz}
+            onSave={(nextCfg) => setConfig(nextCfg)}
+            onClose={() => setSettingsOpen(false)}
+          />
+        )}
+
+        <StutterCardModal
+          open={cardModalOpen}
+          report={selectedReport}
+          redact={config.redact}
+          onClose={() => setCardModalOpen(false)}
+        />
+      </Suspense>
 
       <OsdToast report={osdReport} position={config.osd_position} />
     </div>
