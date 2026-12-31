@@ -32,9 +32,12 @@ const MiniSparkline: React.FC<{ report: DiagnosticReport }> = ({ report }) => {
   });
 
   const xAt = (idx: number) => padX + (idx / (pts.length - 1)) * (w - padX * 2);
-  const yAt = (ms: number) => h - padY - (Math.min(maxMs, Math.max(0, ms)) / maxMs) * (h - padY * 2);
+  const yAt = (ms: number) =>
+    h - padY - (Math.min(maxMs, Math.max(0, ms)) / maxMs) * (h - padY * 2);
 
-  const polyline = pts.map((p, i) => `${xAt(i).toFixed(1)},${yAt(p.duration_ms).toFixed(1)}`).join(' ');
+  const polyline = pts
+    .map((p, i) => `${xAt(i).toFixed(1)},${yAt(p.duration_ms).toFixed(1)}`)
+    .join(' ');
   const threshY = yAt(Math.max(report.present_threshold_ms, report.trigger.baseline_avg_ms * 1.5));
   const pkX = xAt(peakIdx);
   const pkY = yAt(pts[peakIdx].duration_ms);
@@ -48,7 +51,8 @@ const MiniSparkline: React.FC<{ report: DiagnosticReport }> = ({ report }) => {
       <div className="mb-1 flex items-center justify-between text-[10px] font-medium text-[#94A3B8]">
         <span>Frame Pacing Window ({pts.length} frames)</span>
         <span className="font-mono" style={{ color: sevColor }}>
-          Peak: {pts[peakIdx].duration_ms.toFixed(1)} ms | Baseline: {report.trigger.baseline_avg_ms.toFixed(1)} ms
+          Peak: {pts[peakIdx].duration_ms.toFixed(1)} ms | Baseline:{' '}
+          {report.trigger.baseline_avg_ms.toFixed(1)} ms
         </span>
       </div>
       <svg
@@ -176,20 +180,10 @@ export const ReportInspector: React.FC<ReportInspectorProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#262D3C] bg-[#161A22] px-4 py-2">
         <h2 className="text-xs font-semibold text-[#F1F5F9]">Diagnostic Report Inspector</h2>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={!report}
-            onClick={handleCopyJson}
-            className={btnClass}
-          >
+          <button type="button" disabled={!report} onClick={handleCopyJson} className={btnClass}>
             {feedback?.kind === 'json' ? (feedback.ok ? 'Copied!' : 'Copy Failed') : 'Copy JSON'}
           </button>
-          <button
-            type="button"
-            disabled={!report}
-            onClick={handleExportJson}
-            className={btnClass}
-          >
+          <button type="button" disabled={!report} onClick={handleExportJson} className={btnClass}>
             Export JSON
           </button>
           <button
@@ -200,20 +194,14 @@ export const ReportInspector: React.FC<ReportInspectorProps> = ({
           >
             Export CSV
           </button>
-          <button
-            type="button"
-            disabled={!report}
-            onClick={handleCopyCard}
-            className={btnClass}
-          >
-            {feedback?.kind === 'card' ? (feedback.ok ? 'Copied!' : 'Use Export Card') : 'Copy Card'}
+          <button type="button" disabled={!report} onClick={handleCopyCard} className={btnClass}>
+            {feedback?.kind === 'card'
+              ? feedback.ok
+                ? 'Copied!'
+                : 'Use Export Card'
+              : 'Copy Card'}
           </button>
-          <button
-            type="button"
-            disabled={!report}
-            onClick={onOpenCardPreview}
-            className={btnClass}
-          >
+          <button type="button" disabled={!report} onClick={onOpenCardPreview} className={btnClass}>
             Export Card
           </button>
         </div>

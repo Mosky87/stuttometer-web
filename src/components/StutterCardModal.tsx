@@ -46,7 +46,9 @@ export const StutterCardModal: React.FC<StutterCardModalProps> = ({
     const url = canvas.toDataURL('image/png');
     const a = document.createElement('a');
     a.href = url;
-    a.download = `stutto_card_${report.id}_${report.target_process.replace(/[^a-zA-Z0-9_-]/g, '_')}.png`;
+    a.download = redact
+      ? `stutto_card_${report.id}.png`
+      : `stutto_card_${report.id}_${report.target_process.replace(/[^a-zA-Z0-9_-]/g, '_')}.png`;
     a.click();
   };
 
@@ -69,12 +71,10 @@ export const StutterCardModal: React.FC<StutterCardModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-[1px]"
       role="dialog"
       aria-modal="true"
+      tabIndex={-1}
       aria-labelledby="stutter-card-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
     >
-      <div className="flex max-h-[92vh] w-full max-w-[980px] flex-col overflow-hidden rounded-lg border border-[#283042] bg-[#111317] shadow-2xl">
+      <div className="relative flex max-h-[92vh] w-full max-w-[980px] flex-col overflow-hidden rounded-lg border border-[#283042] bg-[#111317] shadow-2xl">
         <div className="flex items-center justify-between border-b border-[#262D3C] bg-[#161A22] px-4 py-2.5">
           <h2 id="stutter-card-title" className="text-sm font-semibold text-[#E2E8F0]">
             Visual Stutter Card Preview (#{report.id})

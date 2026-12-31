@@ -1,10 +1,6 @@
 import React from 'react';
 import { DiagnosticReport, OsdPosition, TriggerSource } from '../engine/types';
-import {
-  attributionDisplayLabel,
-  hypothesisDisplay,
-  severityColorHex,
-} from '../engine/presets';
+import { attributionDisplayLabel, hypothesisDisplay, severityColorHex } from '../engine/presets';
 
 interface OsdToastProps {
   report: DiagnosticReport | null;
@@ -40,13 +36,8 @@ export const OsdToast: React.FC<OsdToastProps> = ({ report, position }) => {
         <div className="w-1.5 shrink-0" style={{ backgroundColor: sevColor }} />
         <div className="min-w-0 flex-1 px-4 py-3">
           <div className="flex items-baseline justify-between gap-2">
-            <span className="truncate text-sm font-bold text-white">
-              {report.target_process}
-            </span>
-            <span
-              className="shrink-0 font-mono text-sm font-bold"
-              style={{ color: sevColor }}
-            >
+            <span className="truncate text-sm font-bold text-white">{report.target_process}</span>
+            <span className="shrink-0 font-mono text-sm font-bold" style={{ color: sevColor }}>
               {badgeText}
             </span>
           </div>

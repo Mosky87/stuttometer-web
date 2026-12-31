@@ -75,7 +75,11 @@ export const StutterTable: React.FC<StutterTableProps> = ({
     }
   };
 
-  const handleRowKeyDown = (e: React.KeyboardEvent<HTMLTableRowElement>, idx: number, id: number) => {
+  const handleRowKeyDown = (
+    e: React.KeyboardEvent<HTMLTableRowElement>,
+    idx: number,
+    id: number,
+  ) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       onSelect(id);
@@ -91,6 +95,22 @@ export const StutterTable: React.FC<StutterTableProps> = ({
       onSelect(prev.id);
       const prevEl = e.currentTarget.previousElementSibling as HTMLElement | null;
       prevEl?.focus();
+    } else if (['Home', 'End', 'PageUp', 'PageDown'].includes(e.key)) {
+      e.preventDefault();
+      const targetIdx =
+        e.key === 'Home'
+          ? 0
+          : e.key === 'End'
+            ? sortedReports.length - 1
+            : e.key === 'PageUp'
+              ? Math.max(0, idx - 10)
+              : Math.min(sortedReports.length - 1, idx + 10);
+      const target = sortedReports[targetIdx];
+      if (target) {
+        onSelect(target.id);
+        const rows = e.currentTarget.parentElement?.children;
+        (rows?.[targetIdx] as HTMLElement | undefined)?.focus();
+      }
     }
   };
 
@@ -189,7 +209,7 @@ export const StutterTable: React.FC<StutterTableProps> = ({
                     key={report.id}
                     onClick={() => onSelect(report.id)}
                     onKeyDown={(e) => handleRowKeyDown(e, idx, report.id)}
-                    tabIndex={0}
+                    tabIndex={isSelected || (selectedId === null && idx === 0) ? 0 : -1}
                     role="row"
                     aria-selected={isSelected}
                     className={`cursor-pointer border-b border-[#1C212C] transition-colors outline-none focus-visible:ring-1 focus-visible:ring-[#10B981] ${
@@ -204,14 +224,16 @@ export const StutterTable: React.FC<StutterTableProps> = ({
                     <td className="px-3 py-2 font-mono text-[#CBD5E1]">{timeShort}</td>
                     <td className="max-w-[180px] truncate px-3 py-2 font-medium text-white">
                       {report.target_process}
+                      {report.source_kind && report.source_kind !== 'imported' && (
+                        <span className="ml-2 rounded border border-[#F59E0B]/50 bg-[#F59E0B]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#FCD34D]">
+                          {report.source_kind === 'demo' ? 'DEMO' : 'SAMPLE'}
+                        </span>
+                      )}
                     </td>
                     <td className="px-3 py-2 text-[#CBD5E1]">
                       {triggerReasonDisplay(report.trigger.reason)}
                     </td>
-                    <td
-                      className="px-3 py-2 font-mono font-semibold"
-                      style={{ color: sevColor }}
-                    >
+                    <td className="px-3 py-2 font-mono font-semibold" style={{ color: sevColor }}>
                       {report.trigger.duration_ms.toFixed(1)} ms
                     </td>
                     <td className="px-3 py-2">
@@ -251,7 +273,7 @@ export const StutterTable: React.FC<StutterTableProps> = ({
               <p className="mt-1.5 text-xs text-[#94A3B8]">
                 {isCapturing
                   ? 'Waiting for a frame spike, cadence judder, compositor glitch, or audio underrun.'
-                  : "Click 'Start', press Ctrl+F11, or drag and drop a Stuttometer JSON/JSONL trace file."}
+                  : "Click 'Start Demo Simulation', load the sample trace, or drag and drop a Stuttometer JSON/JSONL trace file."}
               </p>
             </div>
           </div>

@@ -1,10 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
 import { BenchmarkSummary } from '../engine/types';
-import {
-  benchmarkToJson,
-  benchmarkToMarkdown,
-  formatDurationMMSS,
-} from '../engine/benchmark';
+import { benchmarkToJson, benchmarkToMarkdown, formatDurationMMSS } from '../engine/benchmark';
 import { hypothesisDisplay, pacingProfileDisplay } from '../engine/presets';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { useModalA11y } from '../utils/useModalA11y';
@@ -65,38 +62,43 @@ export const SessionSummaryModal: React.FC<SessionSummaryModalProps> = ({
     URL.revokeObjectURL(url);
   };
 
-  const avgFpsText = summary.frametimes.avg_fps > 0
-    ? `${Math.round(summary.frametimes.avg_fps)} FPS`
-    : 'N/A';
-  const low1Text = summary.frametimes.low_1pct_fps > 0
-    ? `${Math.round(summary.frametimes.low_1pct_fps)} FPS`
-    : 'N/A';
-  const low01Text = summary.frametimes.low_01pct_fps > 0
-    ? `${Math.round(summary.frametimes.low_01pct_fps)} FPS`
-    : 'N/A';
+  const avgFpsText =
+    summary.frametimes.avg_fps > 0 ? `${Math.round(summary.frametimes.avg_fps)} FPS` : 'N/A';
+  const low1Text =
+    summary.frametimes.low_1pct_fps > 0
+      ? `${Math.round(summary.frametimes.low_1pct_fps)} FPS`
+      : 'N/A';
+  const low01Text =
+    summary.frametimes.low_01pct_fps > 0
+      ? `${Math.round(summary.frametimes.low_01pct_fps)} FPS`
+      : 'N/A';
 
-  const headerTitle = summary.target_pid > 0
-    ? `${summary.target_process} (PID: ${summary.target_pid})`
-    : summary.target_process;
+  const headerTitle =
+    summary.target_pid > 0
+      ? `${summary.target_process} (PID: ${summary.target_pid})`
+      : summary.target_process;
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[1px]"
       role="dialog"
       aria-modal="true"
+      tabIndex={-1}
       aria-labelledby="session-summary-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
     >
-      <div className="flex max-h-[92vh] w-full max-w-[820px] flex-col overflow-hidden rounded-lg border border-[#283042] bg-[#111317] shadow-2xl">
+      <div className="relative flex max-h-[92vh] w-full max-w-[820px] flex-col overflow-hidden rounded-lg border border-[#283042] bg-[#111317] shadow-2xl">
         <div className="flex-1 space-y-3.5 overflow-y-auto p-5">
           {/* Header Banner Card */}
-          <div className="rounded-lg border border-[#283042] bg-[#1C212C] px-5 py-4">
-            <h2
-              id="session-summary-title"
-              className="text-lg font-bold tracking-tight text-white"
+          <div className="relative rounded-lg border border-[#283042] bg-[#1C212C] px-5 py-4">
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close Session Summary"
+              className="absolute right-3 top-3 rounded p-1 text-[#94A3B8] transition hover:bg-[#242B3A] hover:text-white"
             >
+              <X className="h-4 w-4" />
+            </button>
+            <h2 id="session-summary-title" className="text-lg font-bold tracking-tight text-white">
               {headerTitle}
             </h2>
             <p className="mt-1.5 text-xs text-[#94A3B8]">
@@ -120,8 +122,8 @@ export const SessionSummaryModal: React.FC<SessionSummaryModalProps> = ({
                 Periodic Pattern Detected: {summary.periodic_trend.matched_count} of{' '}
                 {summary.periodic_trend.total_count} spikes occurred every ~
                 {summary.periodic_trend.interval_sec.toFixed(1)}s (jitter +/-
-                {summary.periodic_trend.jitter_sec.toFixed(2)}s). Check background polling
-                services, RGB/hardware monitors, or scheduled tasks.
+                {summary.periodic_trend.jitter_sec.toFixed(2)}s). Check background polling services,
+                RGB/hardware monitors, or scheduled tasks.
               </div>
             )}
           </div>
@@ -159,7 +161,8 @@ export const SessionSummaryModal: React.FC<SessionSummaryModalProps> = ({
             <h3 className="text-xs font-semibold text-white">Presentation Cadence</h3>
             {summary.is_monitor_all ? (
               <p className="mt-2 text-xs text-[#94A3B8]">
-                Cadence telemetry unavailable in Monitor-All mode. Select a specific target process to compute rolling baseline floors.
+                Cadence telemetry unavailable in Monitor-All mode. Select a specific target process
+                to compute rolling baseline floors.
               </p>
             ) : summary.binding_floor_source === 'NONE' ? (
               <div className="mt-2.5 grid grid-cols-1 gap-x-6 gap-y-2 text-xs text-[#CBD5E1] sm:grid-cols-3">
@@ -183,7 +186,8 @@ export const SessionSummaryModal: React.FC<SessionSummaryModalProps> = ({
                 <div>
                   Baseline Cadence:{' '}
                   <span className="font-mono text-white">
-                    {summary.rolling_baseline_ms.toFixed(1)} ms ({Math.round(summary.rolling_fps)} FPS)
+                    {summary.rolling_baseline_ms.toFixed(1)} ms ({Math.round(summary.rolling_fps)}{' '}
+                    FPS)
                   </span>
                 </div>
                 <div>
@@ -200,13 +204,15 @@ export const SessionSummaryModal: React.FC<SessionSummaryModalProps> = ({
                 <div>
                   Dynamic Trigger:{' '}
                   <span className="font-mono text-white">
-                    &gt;= {summary.estimated_dynamic_floor_ms.toFixed(1)} ms ({summary.spike_multiplier.toFixed(1)}x)
+                    &gt;= {summary.estimated_dynamic_floor_ms.toFixed(1)} ms (
+                    {summary.spike_multiplier.toFixed(1)}x)
                   </span>
                 </div>
                 <div className="sm:col-span-2">
                   Static Threshold:{' '}
                   <span className="font-mono text-white">
-                    &gt;= {summary.static_floor_ms.toFixed(1)} ms ({summary.present_threshold_ms.toFixed(1)} ms + 5% margin)
+                    &gt;= {summary.static_floor_ms.toFixed(1)} ms (
+                    {summary.present_threshold_ms.toFixed(1)} ms + 5% margin)
                   </span>
                 </div>
               </div>
