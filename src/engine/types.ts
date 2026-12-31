@@ -1,7 +1,7 @@
 // Export identity for this unofficial web dashboard. Schema versions below
 // track the native Stuttometer formats this app reads and writes.
 export const TOOL_NAME = 'stuttometer-web';
-export const TOOL_VERSION = '0.2.0';
+export const TOOL_VERSION = '0.3.0';
 export const REPORT_SCHEMA_VERSION = '1.6';
 export const BENCHMARK_SCHEMA_VERSION = '1.5';
 export const SESSION_SCHEMA_VERSION = '1.1';
