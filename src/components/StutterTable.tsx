@@ -27,6 +27,9 @@ export const StutterTable: React.FC<StutterTableProps> = ({
   const [sortDir, setSortDir] = useState<SortDir>('asc');
   const containerRef = useRef<HTMLDivElement | null>(null);
   const prevCountRef = useRef<number>(reports.length);
+  const [scrollTop, setScrollTop] = useState(0);
+  const ROW_HEIGHT = 33;
+  const VIRTUALIZE_OVER = 120;
 
   const sortedReports = useMemo(() => {
     if (sortKey === 'id' && sortDir === 'asc') return reports;
@@ -52,6 +55,14 @@ export const StutterTable: React.FC<StutterTableProps> = ({
     return copy;
   }, [reports, sortKey, sortDir]);
 
+  const virtualized = sortedReports.length > VIRTUALIZE_OVER;
+  const viewportRows = 40;
+  const startIdx = virtualized ? Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - 10) : 0;
+  const endIdx = virtualized
+    ? Math.min(sortedReports.length, startIdx + viewportRows + 20)
+    : sortedReports.length;
+  const visibleReports = sortedReports.slice(startIdx, endIdx);
+
   // Auto-scroll to newest row during live capture when viewing chronological order
   useEffect(() => {
     if (
@@ -75,6 +86,20 @@ export const StutterTable: React.FC<StutterTableProps> = ({
     }
   };
 
+  const focusRow = (idx: number, id: number) => {
+    const container = containerRef.current;
+    if (container && virtualized) {
+      container.scrollTop = Math.max(0, idx * ROW_HEIGHT - ROW_HEIGHT * 4);
+    }
+    const existing = container?.querySelector<HTMLElement>(`[data-row-id="${id}"]`);
+    if (existing) existing.focus();
+    else {
+      requestAnimationFrame(() => {
+        container?.querySelector<HTMLElement>(`[data-row-id="${id}"]`)?.focus();
+      });
+    }
+  };
+
   const handleRowKeyDown = (
     e: React.KeyboardEvent<HTMLTableRowElement>,
     idx: number,
@@ -87,14 +112,12 @@ export const StutterTable: React.FC<StutterTableProps> = ({
       e.preventDefault();
       const next = sortedReports[idx + 1];
       onSelect(next.id);
-      const nextEl = e.currentTarget.nextElementSibling as HTMLElement | null;
-      nextEl?.focus();
+      focusRow(idx + 1, next.id);
     } else if (e.key === 'ArrowUp' && idx > 0) {
       e.preventDefault();
       const prev = sortedReports[idx - 1];
       onSelect(prev.id);
-      const prevEl = e.currentTarget.previousElementSibling as HTMLElement | null;
-      prevEl?.focus();
+      focusRow(idx - 1, prev.id);
     } else if (['Home', 'End', 'PageUp', 'PageDown'].includes(e.key)) {
       e.preventDefault();
       const targetIdx =
@@ -108,8 +131,7 @@ export const StutterTable: React.FC<StutterTableProps> = ({
       const target = sortedReports[targetIdx];
       if (target) {
         onSelect(target.id);
-        const rows = e.currentTarget.parentElement?.children;
-        (rows?.[targetIdx] as HTMLElement | undefined)?.focus();
+        focusRow(targetIdx, target.id);
       }
     }
   };
@@ -129,7 +151,11 @@ export const StutterTable: React.FC<StutterTableProps> = ({
       className="flex min-h-[240px] flex-1 flex-col overflow-hidden border-y border-[#262D3C] bg-[#111317]"
       data-testid="stutter-table-container"
     >
-      <div ref={containerRef} className="relative flex flex-1 flex-col overflow-auto">
+      <div
+        ref={containerRef}
+        onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+        className="relative flex flex-1 flex-col overflow-auto"
+      >
         <table className="w-full min-w-[760px] border-collapse text-left text-xs">
           <thead className="sticky top-0 z-10 bg-[#181C24] text-[#CBD5E1] shadow-[inset_0_-1px_0_#283042]">
             <tr>
@@ -192,7 +218,13 @@ export const StutterTable: React.FC<StutterTableProps> = ({
           </thead>
           {sortedReports.length > 0 && (
             <tbody>
-              {sortedReports.map((report, idx) => {
+              {virtualized && startIdx > 0 && (
+                <tr aria-hidden="true">
+                  <td colSpan={7} style={{ height: startIdx * ROW_HEIGHT, padding: 0 }} />
+                </tr>
+              )}
+              {visibleReports.map((report, visibleIdx) => {
+                const idx = startIdx + visibleIdx;
                 const isSelected = report.id === selectedId;
                 const topDiag = report.diagnoses[0];
                 const confPct = Math.round((topDiag?.confidence ?? 0) * 100);
@@ -207,6 +239,7 @@ export const StutterTable: React.FC<StutterTableProps> = ({
                 return (
                   <tr
                     key={report.id}
+                    data-row-id={report.id}
                     onClick={() => onSelect(report.id)}
                     onKeyDown={(e) => handleRowKeyDown(e, idx, report.id)}
                     tabIndex={isSelected || (selectedId === null && idx === 0) ? 0 : -1}
@@ -259,6 +292,14 @@ export const StutterTable: React.FC<StutterTableProps> = ({
                   </tr>
                 );
               })}
+              {virtualized && endIdx < sortedReports.length && (
+                <tr aria-hidden="true">
+                  <td
+                    colSpan={7}
+                    style={{ height: (sortedReports.length - endIdx) * ROW_HEIGHT, padding: 0 }}
+                  />
+                </tr>
+              )}
             </tbody>
           )}
         </table>
