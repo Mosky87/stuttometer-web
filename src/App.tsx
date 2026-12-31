@@ -640,8 +640,8 @@ export const App: React.FC = () => {
       />
 
       {/* Top Window Title Strip */}
-      <header className="flex items-center justify-between border-b border-[#262D3C] bg-[#111317] px-3.5 py-2">
-        <div className="flex items-center gap-2.5">
+      <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-[#262D3C] bg-[#111317] px-3.5 py-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <svg
             xmlns="http://www.w3.org/2000/svg"
             viewBox="0 0 512 512"
@@ -659,13 +659,16 @@ export const App: React.FC = () => {
               />
             </g>
           </svg>
-          <h1 className="truncate text-xs font-medium text-[#E2E8F0] sm:text-[13px]">
+          <h1
+            className="min-w-0 truncate text-xs font-medium text-[#E2E8F0] sm:text-[13px]"
+            title="Stuttometer - Real-Time ETW Stutter & Glitch Diagnostic Utility"
+          >
             Stuttometer - Real-Time ETW Stutter &amp; Glitch Diagnostic Utility
           </h1>
         </div>
         <div className="flex items-center gap-2">
           {sessionOrigin !== 'empty' && (
-            <span className="rounded border border-[#F59E0B]/50 bg-[#F59E0B]/10 px-2 py-0.5 text-[11px] font-bold text-[#FCD34D]">
+            <span className="shrink-0 rounded border border-[#F59E0B]/50 bg-[#F59E0B]/10 px-2 py-0.5 text-[11px] font-bold whitespace-nowrap text-[#FCD34D]">
               {sessionOrigin === 'demo'
                 ? 'DEMO DATA'
                 : sessionOrigin === 'sample'
@@ -675,7 +678,7 @@ export const App: React.FC = () => {
                     : 'IMPORTED DATA'}
             </span>
           )}
-          <span className="hidden text-[11px] font-medium text-[#64748B] sm:inline">
+          <span className="hidden text-[11px] font-medium whitespace-nowrap text-[#64748B] lg:inline">
             Web Diagnostics Mode (Demo Simulation + JSON/JSONL Import)
           </span>
         </div>
@@ -872,6 +875,7 @@ export const App: React.FC = () => {
           reports={reports}
           selectedId={selectedReport?.id ?? null}
           onSelectReport={(id) => setSelectedReportId(id)}
+          redact={config.redact}
         />
       )}
       {showCompare && (
@@ -879,6 +883,7 @@ export const App: React.FC = () => {
           slotA={slotA}
           slotB={slotB}
           currentAvailable={sessionFrames.length > 0 || reports.length > 0}
+          redact={config.redact}
           onLoadSlot={(slot, file) => void loadCompareSlot(slot, file)}
           onUseCurrent={(slot) => {
             const entry: CompareSlot = {
