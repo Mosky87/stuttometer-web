@@ -1,0 +1,1800 @@
+{
+  "session_schema": "1.1",
+  "tool_version": "0.2.0",
+  "exported_utc": "2026-01-01T12:00:00.000Z",
+  "redacted": false,
+  "reports": [
+    {
+      "id": 1,
+      "schema_version": "1.6",
+      "tool_version": "0.2.0",
+      "timestamp_utc": "2026-01-01 12:00:00 UTC",
+      "trigger": {
+        "source": "DXGI_PRESENT_STUTTER",
+        "reason": "RELATIVE_SPIKE",
+        "duration_ms": 33.8,
+        "baseline_avg_ms": 7.04,
+        "target_pid": 14280,
+        "target_tid": 14592,
+        "cpu_core": 2,
+        "trigger_timestamp_ms": 1767268800000
+      },
+      "target_process": "Cyberpunk2077.exe",
+      "window_pre_ms": 250,
+      "window_post_ms": 30,
+      "present_threshold_ms": 16.6667,
+      "hardware_vblank_ms": 5,
+      "provider_tier": "standard",
+      "redacted": false,
+      "severity": 2,
+      "diagnoses": [
+        {
+          "rank": 1,
+          "hypothesis": "dpc_isr_spike",
+          "confidence": 0.98,
+          "summary": "Long kernel DPC execution in nvlddmkm.sys delayed frame flip on Core 2",
+          "factors": {
+            "duration_severity": 1,
+            "core_affinity_match": 1,
+            "temporal_proximity": 0.98
+          },
+          "evidence": [
+            {
+              "event_type": "DPC_EXECUTION",
+              "driver_module": "nvlddmkm.sys",
+              "routine_address": "0xfffff8046c318a40",
+              "duration_us": 8112,
+              "cpu_core": 2,
+              "offset_from_trigger_ms": -4.2,
+              "extra_info": "Deferred Procedure Call preempted DXGI present worker thread",
+              "pid": 4
+            },
+            {
+              "event_type": "ISR_EXECUTION",
+              "driver_module": "nvlddmkm.sys",
+              "routine_address": "0xfffff8046c2910c0",
+              "duration_us": 840,
+              "cpu_core": 2,
+              "offset_from_trigger_ms": -6.8,
+              "extra_info": "Interrupt service routine burst ahead of DPC queue",
+              "pid": 4
+            }
+          ]
+        },
+        {
+          "rank": 2,
+          "hypothesis": "context_switch_interference",
+          "confidence": 0.73,
+          "summary": "Render thread preempted on Core 2 while driver DPC drained",
+          "factors": {
+            "duration_severity": 0.45,
+            "core_affinity_match": 1,
+            "temporal_proximity": 0.99
+          },
+          "evidence": [
+            {
+              "event_type": "CSWITCH_PREEMPT",
+              "driver_module": "ntoskrnl.exe",
+              "routine_address": "0xfffff80431044b10",
+              "duration_us": 6422,
+              "cpu_core": 2,
+              "offset_from_trigger_ms": -2.1,
+              "extra_info": "Preempted Cyberpunk2077.exe render thread",
+              "pid": 4,
+              "secondary_pid": 14280
+            }
+          ]
+        }
+      ],
+      "attribution": "EXTERNAL_CONTENTION",
+      "attribution_pid": 14280,
+      "attribution_process": "nvlddmkm.sys",
+      "frame_timeline": [
+        {
+          "frame_index": 0,
+          "relative_index": -64,
+          "duration_ms": 7.04,
+          "offset_from_trigger_ms": -450.7,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 4,
+          "relative_index": -60,
+          "duration_ms": 7.33,
+          "offset_from_trigger_ms": -422.5,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 8,
+          "relative_index": -56,
+          "duration_ms": 6.54,
+          "offset_from_trigger_ms": -394.4,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 12,
+          "relative_index": -52,
+          "duration_ms": 7.6,
+          "offset_from_trigger_ms": -366.2,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 16,
+          "relative_index": -48,
+          "duration_ms": 6.58,
+          "offset_from_trigger_ms": -338,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 20,
+          "relative_index": -44,
+          "duration_ms": 7.28,
+          "offset_from_trigger_ms": -309.9,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 24,
+          "relative_index": -40,
+          "duration_ms": 7.1,
+          "offset_from_trigger_ms": -281.7,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 28,
+          "relative_index": -36,
+          "duration_ms": 6.7,
+          "offset_from_trigger_ms": -253.5,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 32,
+          "relative_index": -32,
+          "duration_ms": 7.57,
+          "offset_from_trigger_ms": -225.4,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 36,
+          "relative_index": -28,
+          "duration_ms": 6.49,
+          "offset_from_trigger_ms": -197.2,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 40,
+          "relative_index": -24,
+          "duration_ms": 7.47,
+          "offset_from_trigger_ms": -169,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 44,
+          "relative_index": -20,
+          "duration_ms": 6.86,
+          "offset_from_trigger_ms": -140.8,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 48,
+          "relative_index": -16,
+          "duration_ms": 6.92,
+          "offset_from_trigger_ms": -112.7,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 52,
+          "relative_index": -12,
+          "duration_ms": 7.43,
+          "offset_from_trigger_ms": -84.5,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 56,
+          "relative_index": -8,
+          "duration_ms": 6.5,
+          "offset_from_trigger_ms": -56.3,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 60,
+          "relative_index": -4,
+          "duration_ms": 7.59,
+          "offset_from_trigger_ms": -28.2,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 64,
+          "relative_index": 0,
+          "duration_ms": 33.8,
+          "offset_from_trigger_ms": 0,
+          "is_trigger_frame": true,
+          "is_pacing_stall": true,
+          "is_relative_spike": true
+        },
+        {
+          "frame_index": 68,
+          "relative_index": 4,
+          "duration_ms": 7.16,
+          "offset_from_trigger_ms": 28.2,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 72,
+          "relative_index": 8,
+          "duration_ms": 7.22,
+          "offset_from_trigger_ms": 56.3,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 76,
+          "relative_index": 12,
+          "duration_ms": 6.61,
+          "offset_from_trigger_ms": 84.5,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 80,
+          "relative_index": 16,
+          "duration_ms": 7.6,
+          "offset_from_trigger_ms": 112.7,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 84,
+          "relative_index": 20,
+          "duration_ms": 6.52,
+          "offset_from_trigger_ms": 140.8,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 88,
+          "relative_index": 24,
+          "duration_ms": 7.38,
+          "offset_from_trigger_ms": 169,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 92,
+          "relative_index": 28,
+          "duration_ms": 6.98,
+          "offset_from_trigger_ms": 197.2,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 96,
+          "relative_index": 32,
+          "duration_ms": 6.81,
+          "offset_from_trigger_ms": 225.4,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 100,
+          "relative_index": 36,
+          "duration_ms": 7.51,
+          "offset_from_trigger_ms": 253.5,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 104,
+          "relative_index": 40,
+          "duration_ms": 6.48,
+          "offset_from_trigger_ms": 281.7,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 108,
+          "relative_index": 44,
+          "duration_ms": 7.54,
+          "offset_from_trigger_ms": 309.9,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 112,
+          "relative_index": 48,
+          "duration_ms": 6.75,
+          "offset_from_trigger_ms": 338,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 116,
+          "relative_index": 52,
+          "duration_ms": 7.04,
+          "offset_from_trigger_ms": 366.2,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 120,
+          "relative_index": 56,
+          "duration_ms": 7.33,
+          "offset_from_trigger_ms": 394.4,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 124,
+          "relative_index": 60,
+          "duration_ms": 6.55,
+          "offset_from_trigger_ms": 422.5,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        }
+      ],
+      "total_events": 1480,
+      "dropped_events": 0,
+      "event_context": {
+        "classification": "GAMEPLAY",
+        "confidence": 0.91,
+        "policy_applied": false
+      }
+    },
+    {
+      "id": 2,
+      "schema_version": "1.6",
+      "tool_version": "0.2.0",
+      "timestamp_utc": "2026-01-01 12:00:15 UTC",
+      "trigger": {
+        "source": "DXGI_PRESENT_STUTTER",
+        "reason": "RELATIVE_SPIKE",
+        "duration_ms": 28.9,
+        "baseline_avg_ms": 7.04,
+        "target_pid": 14280,
+        "target_tid": 14820,
+        "cpu_core": 3,
+        "trigger_timestamp_ms": 1767268815000
+      },
+      "target_process": "Cyberpunk2077.exe",
+      "window_pre_ms": 250,
+      "window_post_ms": 30,
+      "present_threshold_ms": 16.6667,
+      "hardware_vblank_ms": 5,
+      "provider_tier": "standard",
+      "redacted": false,
+      "severity": 2,
+      "diagnoses": [
+        {
+          "rank": 1,
+          "hypothesis": "d3d12_shader_pso_compilation_stall",
+          "confidence": 0.96,
+          "summary": "Synchronous D3D12CreatePipelineState compilation stalled frame delivery",
+          "factors": {
+            "duration_severity": 0.93,
+            "core_affinity_match": 1,
+            "temporal_proximity": 0.97
+          },
+          "evidence": [
+            {
+              "event_type": "D3D12_PSO_CREATE",
+              "driver_module": "d3d12core.dll",
+              "routine_address": "0x00007ffca14089e0",
+              "duration_us": 20808,
+              "cpu_core": 3,
+              "offset_from_trigger_ms": -8.6,
+              "extra_info": "Runtime graphics PSO cache miss in C:\\Users\\Player\\AppData\\Local\\Cyberpunk2077\\ShaderCache\\pso_0x4f9a.bin",
+              "pid": 14280
+            }
+          ]
+        }
+      ],
+      "attribution": "GAME_ENGINE",
+      "attribution_pid": 14280,
+      "attribution_process": "Cyberpunk2077.exe",
+      "frame_timeline": [
+        {
+          "frame_index": 0,
+          "relative_index": -64,
+          "duration_ms": 7.04,
+          "offset_from_trigger_ms": -450.7,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 4,
+          "relative_index": -60,
+          "duration_ms": 7.33,
+          "offset_from_trigger_ms": -422.5,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 8,
+          "relative_index": -56,
+          "duration_ms": 6.54,
+          "offset_from_trigger_ms": -394.4,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 12,
+          "relative_index": -52,
+          "duration_ms": 7.6,
+          "offset_from_trigger_ms": -366.2,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 16,
+          "relative_index": -48,
+          "duration_ms": 6.58,
+          "offset_from_trigger_ms": -338,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 20,
+          "relative_index": -44,
+          "duration_ms": 7.28,
+          "offset_from_trigger_ms": -309.9,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 24,
+          "relative_index": -40,
+          "duration_ms": 7.1,
+          "offset_from_trigger_ms": -281.7,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 28,
+          "relative_index": -36,
+          "duration_ms": 6.7,
+          "offset_from_trigger_ms": -253.5,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 32,
+          "relative_index": -32,
+          "duration_ms": 7.57,
+          "offset_from_trigger_ms": -225.4,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 36,
+          "relative_index": -28,
+          "duration_ms": 6.49,
+          "offset_from_trigger_ms": -197.2,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 40,
+          "relative_index": -24,
+          "duration_ms": 7.47,
+          "offset_from_trigger_ms": -169,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 44,
+          "relative_index": -20,
+          "duration_ms": 6.86,
+          "offset_from_trigger_ms": -140.8,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 48,
+          "relative_index": -16,
+          "duration_ms": 6.92,
+          "offset_from_trigger_ms": -112.7,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 52,
+          "relative_index": -12,
+          "duration_ms": 7.43,
+          "offset_from_trigger_ms": -84.5,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 56,
+          "relative_index": -8,
+          "duration_ms": 6.5,
+          "offset_from_trigger_ms": -56.3,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 60,
+          "relative_index": -4,
+          "duration_ms": 7.59,
+          "offset_from_trigger_ms": -28.2,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 64,
+          "relative_index": 0,
+          "duration_ms": 28.9,
+          "offset_from_trigger_ms": 0,
+          "is_trigger_frame": true,
+          "is_pacing_stall": true,
+          "is_relative_spike": true
+        },
+        {
+          "frame_index": 68,
+          "relative_index": 4,
+          "duration_ms": 7.16,
+          "offset_from_trigger_ms": 28.2,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 72,
+          "relative_index": 8,
+          "duration_ms": 7.22,
+          "offset_from_trigger_ms": 56.3,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 76,
+          "relative_index": 12,
+          "duration_ms": 6.61,
+          "offset_from_trigger_ms": 84.5,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 80,
+          "relative_index": 16,
+          "duration_ms": 7.6,
+          "offset_from_trigger_ms": 112.7,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 84,
+          "relative_index": 20,
+          "duration_ms": 6.52,
+          "offset_from_trigger_ms": 140.8,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 88,
+          "relative_index": 24,
+          "duration_ms": 7.38,
+          "offset_from_trigger_ms": 169,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 92,
+          "relative_index": 28,
+          "duration_ms": 6.98,
+          "offset_from_trigger_ms": 197.2,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 96,
+          "relative_index": 32,
+          "duration_ms": 6.81,
+          "offset_from_trigger_ms": 225.4,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 100,
+          "relative_index": 36,
+          "duration_ms": 7.51,
+          "offset_from_trigger_ms": 253.5,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 104,
+          "relative_index": 40,
+          "duration_ms": 6.48,
+          "offset_from_trigger_ms": 281.7,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 108,
+          "relative_index": 44,
+          "duration_ms": 7.54,
+          "offset_from_trigger_ms": 309.9,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 112,
+          "relative_index": 48,
+          "duration_ms": 6.75,
+          "offset_from_trigger_ms": 338,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 116,
+          "relative_index": 52,
+          "duration_ms": 7.04,
+          "offset_from_trigger_ms": 366.2,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 120,
+          "relative_index": 56,
+          "duration_ms": 7.33,
+          "offset_from_trigger_ms": 394.4,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 124,
+          "relative_index": 60,
+          "duration_ms": 6.55,
+          "offset_from_trigger_ms": 422.5,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        }
+      ],
+      "total_events": 2114,
+      "dropped_events": 0,
+      "event_context": {
+        "classification": "GAMEPLAY",
+        "confidence": 0.91,
+        "policy_applied": false
+      }
+    },
+    {
+      "id": 3,
+      "schema_version": "1.6",
+      "tool_version": "0.2.0",
+      "timestamp_utc": "2026-01-01 12:00:30 UTC",
+      "trigger": {
+        "source": "DWM_GLITCH",
+        "reason": "DWM_COMPOSITOR_GLITCH",
+        "duration_ms": 24.2,
+        "baseline_avg_ms": 7.04,
+        "target_pid": 14280,
+        "target_tid": 14468,
+        "cpu_core": 1,
+        "trigger_timestamp_ms": 1767268830000,
+        "missed_vblanks": 3
+      },
+      "target_process": "Cyberpunk2077.exe",
+      "window_pre_ms": 250,
+      "window_post_ms": 30,
+      "present_threshold_ms": 16.6667,
+      "hardware_vblank_ms": 5,
+      "provider_tier": "standard",
+      "redacted": false,
+      "severity": 2,
+      "diagnoses": [
+        {
+          "rank": 1,
+          "hypothesis": "dwm_compositor_stall",
+          "confidence": 0.76,
+          "summary": "Desktop Window Manager missed 3 consecutive vblank composition deadlines",
+          "factors": {
+            "duration_severity": 0.5,
+            "core_affinity_match": 1,
+            "temporal_proximity": 1
+          },
+          "evidence": [
+            {
+              "event_type": "DWM_SCHEDULE_GLITCH",
+              "driver_module": "dwm.exe",
+              "routine_address": "0x00007ffcb4021910",
+              "duration_us": 24200,
+              "cpu_core": 1,
+              "offset_from_trigger_ms": -0.9,
+              "extra_info": "Microsoft-Windows-Dwm-Core Task 17 Event 24 (missed_vblanks=3)",
+              "pid": 1624
+            }
+          ]
+        }
+      ],
+      "attribution": "DWM_COMPOSITION",
+      "attribution_pid": 14280,
+      "attribution_process": "dwm.exe",
+      "frame_timeline": [
+        {
+          "frame_index": 0,
+          "relative_index": -64,
+          "duration_ms": 7.04,
+          "offset_from_trigger_ms": -450.7,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 4,
+          "relative_index": -60,
+          "duration_ms": 7.33,
+          "offset_from_trigger_ms": -422.5,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 8,
+          "relative_index": -56,
+          "duration_ms": 6.54,
+          "offset_from_trigger_ms": -394.4,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 12,
+          "relative_index": -52,
+          "duration_ms": 7.6,
+          "offset_from_trigger_ms": -366.2,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 16,
+          "relative_index": -48,
+          "duration_ms": 6.58,
+          "offset_from_trigger_ms": -338,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 20,
+          "relative_index": -44,
+          "duration_ms": 7.28,
+          "offset_from_trigger_ms": -309.9,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 24,
+          "relative_index": -40,
+          "duration_ms": 7.1,
+          "offset_from_trigger_ms": -281.7,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 28,
+          "relative_index": -36,
+          "duration_ms": 6.7,
+          "offset_from_trigger_ms": -253.5,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 32,
+          "relative_index": -32,
+          "duration_ms": 7.57,
+          "offset_from_trigger_ms": -225.4,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 36,
+          "relative_index": -28,
+          "duration_ms": 6.49,
+          "offset_from_trigger_ms": -197.2,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 40,
+          "relative_index": -24,
+          "duration_ms": 7.47,
+          "offset_from_trigger_ms": -169,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 44,
+          "relative_index": -20,
+          "duration_ms": 6.86,
+          "offset_from_trigger_ms": -140.8,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 48,
+          "relative_index": -16,
+          "duration_ms": 6.92,
+          "offset_from_trigger_ms": -112.7,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 52,
+          "relative_index": -12,
+          "duration_ms": 7.43,
+          "offset_from_trigger_ms": -84.5,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 56,
+          "relative_index": -8,
+          "duration_ms": 6.5,
+          "offset_from_trigger_ms": -56.3,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 60,
+          "relative_index": -4,
+          "duration_ms": 7.59,
+          "offset_from_trigger_ms": -28.2,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 64,
+          "relative_index": 0,
+          "duration_ms": 24.2,
+          "offset_from_trigger_ms": 0,
+          "is_trigger_frame": true,
+          "is_pacing_stall": true,
+          "is_relative_spike": true
+        },
+        {
+          "frame_index": 68,
+          "relative_index": 4,
+          "duration_ms": 7.16,
+          "offset_from_trigger_ms": 28.2,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 72,
+          "relative_index": 8,
+          "duration_ms": 7.22,
+          "offset_from_trigger_ms": 56.3,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 76,
+          "relative_index": 12,
+          "duration_ms": 6.61,
+          "offset_from_trigger_ms": 84.5,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 80,
+          "relative_index": 16,
+          "duration_ms": 7.6,
+          "offset_from_trigger_ms": 112.7,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 84,
+          "relative_index": 20,
+          "duration_ms": 6.52,
+          "offset_from_trigger_ms": 140.8,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 88,
+          "relative_index": 24,
+          "duration_ms": 7.38,
+          "offset_from_trigger_ms": 169,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 92,
+          "relative_index": 28,
+          "duration_ms": 6.98,
+          "offset_from_trigger_ms": 197.2,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 96,
+          "relative_index": 32,
+          "duration_ms": 6.81,
+          "offset_from_trigger_ms": 225.4,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 100,
+          "relative_index": 36,
+          "duration_ms": 7.51,
+          "offset_from_trigger_ms": 253.5,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 104,
+          "relative_index": 40,
+          "duration_ms": 6.48,
+          "offset_from_trigger_ms": 281.7,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 108,
+          "relative_index": 44,
+          "duration_ms": 7.54,
+          "offset_from_trigger_ms": 309.9,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 112,
+          "relative_index": 48,
+          "duration_ms": 6.75,
+          "offset_from_trigger_ms": 338,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 116,
+          "relative_index": 52,
+          "duration_ms": 7.04,
+          "offset_from_trigger_ms": 366.2,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 120,
+          "relative_index": 56,
+          "duration_ms": 7.33,
+          "offset_from_trigger_ms": 394.4,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 124,
+          "relative_index": 60,
+          "duration_ms": 6.55,
+          "offset_from_trigger_ms": 422.5,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        }
+      ],
+      "total_events": 2431,
+      "dropped_events": 0,
+      "event_context": {
+        "classification": "GAMEPLAY",
+        "confidence": 0.91,
+        "policy_applied": false
+      }
+    },
+    {
+      "id": 4,
+      "schema_version": "1.6",
+      "tool_version": "0.2.0",
+      "timestamp_utc": "2026-01-01 12:00:45 UTC",
+      "trigger": {
+        "source": "FRAME_PACING_JUDDER",
+        "reason": "CADENCE_JUDDER",
+        "duration_ms": 268.4,
+        "baseline_avg_ms": 7.04,
+        "target_pid": 14280,
+        "target_tid": 14504,
+        "cpu_core": 2,
+        "trigger_timestamp_ms": 1767268845000,
+        "judder_alternations": 7,
+        "judder_max_swing_q100": 58
+      },
+      "target_process": "Cyberpunk2077.exe",
+      "window_pre_ms": 250,
+      "window_post_ms": 30,
+      "present_threshold_ms": 16.6667,
+      "hardware_vblank_ms": 5,
+      "provider_tier": "standard",
+      "redacted": false,
+      "severity": 1,
+      "diagnoses": [
+        {
+          "rank": 1,
+          "hypothesis": "frame_pacing_judder",
+          "confidence": 0.84,
+          "summary": "Sustained 7-frame alternating cadence swing (58% variance) detected across 268.4 ms",
+          "factors": {
+            "duration_severity": 0.68,
+            "core_affinity_match": 1,
+            "temporal_proximity": 1
+          },
+          "evidence": [
+            {
+              "event_type": "CADENCE_JUDDER_EPISODE",
+              "driver_module": "Cyberpunk2077.exe",
+              "routine_address": "0x00007ff7a4180040",
+              "duration_us": 268400,
+              "cpu_core": 2,
+              "offset_from_trigger_ms": 0,
+              "extra_info": "Alternating short/long present intervals (58% max swing, 7 alternations)",
+              "pid": 14280
+            }
+          ]
+        }
+      ],
+      "attribution": "GAME_ENGINE",
+      "attribution_pid": 14280,
+      "attribution_process": "Cyberpunk2077.exe",
+      "frame_timeline": [
+        {
+          "frame_index": 0,
+          "relative_index": -64,
+          "duration_ms": 7.04,
+          "offset_from_trigger_ms": -450.7,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 4,
+          "relative_index": -60,
+          "duration_ms": 7.33,
+          "offset_from_trigger_ms": -422.5,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 8,
+          "relative_index": -56,
+          "duration_ms": 6.54,
+          "offset_from_trigger_ms": -394.4,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 12,
+          "relative_index": -52,
+          "duration_ms": 7.6,
+          "offset_from_trigger_ms": -366.2,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 16,
+          "relative_index": -48,
+          "duration_ms": 6.58,
+          "offset_from_trigger_ms": -338,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 20,
+          "relative_index": -44,
+          "duration_ms": 7.28,
+          "offset_from_trigger_ms": -309.9,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 24,
+          "relative_index": -40,
+          "duration_ms": 7.1,
+          "offset_from_trigger_ms": -281.7,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 28,
+          "relative_index": -36,
+          "duration_ms": 6.7,
+          "offset_from_trigger_ms": -253.5,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 32,
+          "relative_index": -32,
+          "duration_ms": 7.57,
+          "offset_from_trigger_ms": -225.4,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 36,
+          "relative_index": -28,
+          "duration_ms": 6.49,
+          "offset_from_trigger_ms": -197.2,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 40,
+          "relative_index": -24,
+          "duration_ms": 7.47,
+          "offset_from_trigger_ms": -169,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 44,
+          "relative_index": -20,
+          "duration_ms": 6.86,
+          "offset_from_trigger_ms": -140.8,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 48,
+          "relative_index": -16,
+          "duration_ms": 6.92,
+          "offset_from_trigger_ms": -112.7,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 52,
+          "relative_index": -12,
+          "duration_ms": 10.92,
+          "offset_from_trigger_ms": -84.5,
+          "is_trigger_frame": false,
+          "is_pacing_stall": true,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 56,
+          "relative_index": -8,
+          "duration_ms": 10.92,
+          "offset_from_trigger_ms": -56.3,
+          "is_trigger_frame": false,
+          "is_pacing_stall": true,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 60,
+          "relative_index": -4,
+          "duration_ms": 10.92,
+          "offset_from_trigger_ms": -28.2,
+          "is_trigger_frame": false,
+          "is_pacing_stall": true,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 64,
+          "relative_index": 0,
+          "duration_ms": 10.92,
+          "offset_from_trigger_ms": 0,
+          "is_trigger_frame": true,
+          "is_pacing_stall": true,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 68,
+          "relative_index": 4,
+          "duration_ms": 7.16,
+          "offset_from_trigger_ms": 28.2,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 72,
+          "relative_index": 8,
+          "duration_ms": 7.22,
+          "offset_from_trigger_ms": 56.3,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 76,
+          "relative_index": 12,
+          "duration_ms": 6.61,
+          "offset_from_trigger_ms": 84.5,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 80,
+          "relative_index": 16,
+          "duration_ms": 7.6,
+          "offset_from_trigger_ms": 112.7,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 84,
+          "relative_index": 20,
+          "duration_ms": 6.52,
+          "offset_from_trigger_ms": 140.8,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 88,
+          "relative_index": 24,
+          "duration_ms": 7.38,
+          "offset_from_trigger_ms": 169,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 92,
+          "relative_index": 28,
+          "duration_ms": 6.98,
+          "offset_from_trigger_ms": 197.2,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 96,
+          "relative_index": 32,
+          "duration_ms": 6.81,
+          "offset_from_trigger_ms": 225.4,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 100,
+          "relative_index": 36,
+          "duration_ms": 7.51,
+          "offset_from_trigger_ms": 253.5,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 104,
+          "relative_index": 40,
+          "duration_ms": 6.48,
+          "offset_from_trigger_ms": 281.7,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 108,
+          "relative_index": 44,
+          "duration_ms": 7.54,
+          "offset_from_trigger_ms": 309.9,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 112,
+          "relative_index": 48,
+          "duration_ms": 6.75,
+          "offset_from_trigger_ms": 338,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 116,
+          "relative_index": 52,
+          "duration_ms": 7.04,
+          "offset_from_trigger_ms": 366.2,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 120,
+          "relative_index": 56,
+          "duration_ms": 7.33,
+          "offset_from_trigger_ms": 394.4,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 124,
+          "relative_index": 60,
+          "duration_ms": 6.55,
+          "offset_from_trigger_ms": 422.5,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        }
+      ],
+      "total_events": 1482,
+      "dropped_events": 0,
+      "event_context": {
+        "classification": "GAMEPLAY",
+        "confidence": 0.91,
+        "policy_applied": false
+      }
+    },
+    {
+      "id": 5,
+      "schema_version": "1.6",
+      "tool_version": "0.2.0",
+      "timestamp_utc": "2026-01-01 12:01:00 UTC",
+      "trigger": {
+        "source": "AUDIO_GLITCH",
+        "reason": "AUDIO_BUFFER_UNDERRUN",
+        "duration_ms": 22.8,
+        "baseline_avg_ms": 7.04,
+        "target_pid": 14280,
+        "target_tid": 14392,
+        "cpu_core": 0,
+        "trigger_timestamp_ms": 1767268860000
+      },
+      "target_process": "Cyberpunk2077.exe",
+      "window_pre_ms": 250,
+      "window_post_ms": 30,
+      "present_threshold_ms": 16.6667,
+      "hardware_vblank_ms": 5,
+      "provider_tier": "standard",
+      "redacted": false,
+      "severity": 2,
+      "diagnoses": [
+        {
+          "rank": 1,
+          "hypothesis": "dpc_isr_spike",
+          "confidence": 0.96,
+          "summary": "Audio render underrun correlated with NDIS network driver DPC burst",
+          "factors": {
+            "duration_severity": 0.92,
+            "core_affinity_match": 1,
+            "temporal_proximity": 0.99
+          },
+          "evidence": [
+            {
+              "event_type": "AUDIO_GLITCH_RENDER",
+              "driver_module": "audiodg.exe",
+              "routine_address": "0x00007ffcb1204c80",
+              "duration_us": 22800,
+              "cpu_core": 0,
+              "offset_from_trigger_ms": 0,
+              "extra_info": "Microsoft-Windows-Audio/GlitchDetection Event 36 (KS render underrun)",
+              "pid": 2840
+            },
+            {
+              "event_type": "DPC_EXECUTION",
+              "driver_module": "ndis.sys",
+              "routine_address": "0xfffff8042b771490",
+              "duration_us": 4120,
+              "cpu_core": 0,
+              "offset_from_trigger_ms": -3.1,
+              "extra_info": "NDIS network miniport DPC delayed audio engine period",
+              "pid": 4
+            }
+          ]
+        }
+      ],
+      "attribution": "EXTERNAL_CONTENTION",
+      "attribution_pid": 14280,
+      "attribution_process": "audiodg.exe",
+      "frame_timeline": [
+        {
+          "frame_index": 0,
+          "relative_index": -64,
+          "duration_ms": 7.04,
+          "offset_from_trigger_ms": -450.7,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 4,
+          "relative_index": -60,
+          "duration_ms": 7.33,
+          "offset_from_trigger_ms": -422.5,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 8,
+          "relative_index": -56,
+          "duration_ms": 6.54,
+          "offset_from_trigger_ms": -394.4,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 12,
+          "relative_index": -52,
+          "duration_ms": 7.6,
+          "offset_from_trigger_ms": -366.2,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 16,
+          "relative_index": -48,
+          "duration_ms": 6.58,
+          "offset_from_trigger_ms": -338,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 20,
+          "relative_index": -44,
+          "duration_ms": 7.28,
+          "offset_from_trigger_ms": -309.9,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 24,
+          "relative_index": -40,
+          "duration_ms": 7.1,
+          "offset_from_trigger_ms": -281.7,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 28,
+          "relative_index": -36,
+          "duration_ms": 6.7,
+          "offset_from_trigger_ms": -253.5,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 32,
+          "relative_index": -32,
+          "duration_ms": 7.57,
+          "offset_from_trigger_ms": -225.4,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 36,
+          "relative_index": -28,
+          "duration_ms": 6.49,
+          "offset_from_trigger_ms": -197.2,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 40,
+          "relative_index": -24,
+          "duration_ms": 7.47,
+          "offset_from_trigger_ms": -169,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 44,
+          "relative_index": -20,
+          "duration_ms": 6.86,
+          "offset_from_trigger_ms": -140.8,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 48,
+          "relative_index": -16,
+          "duration_ms": 6.92,
+          "offset_from_trigger_ms": -112.7,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 52,
+          "relative_index": -12,
+          "duration_ms": 7.43,
+          "offset_from_trigger_ms": -84.5,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 56,
+          "relative_index": -8,
+          "duration_ms": 6.5,
+          "offset_from_trigger_ms": -56.3,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 60,
+          "relative_index": -4,
+          "duration_ms": 7.59,
+          "offset_from_trigger_ms": -28.2,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 64,
+          "relative_index": 0,
+          "duration_ms": 22.8,
+          "offset_from_trigger_ms": 0,
+          "is_trigger_frame": true,
+          "is_pacing_stall": true,
+          "is_relative_spike": true
+        },
+        {
+          "frame_index": 68,
+          "relative_index": 4,
+          "duration_ms": 7.16,
+          "offset_from_trigger_ms": 28.2,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 72,
+          "relative_index": 8,
+          "duration_ms": 7.22,
+          "offset_from_trigger_ms": 56.3,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 76,
+          "relative_index": 12,
+          "duration_ms": 6.61,
+          "offset_from_trigger_ms": 84.5,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 80,
+          "relative_index": 16,
+          "duration_ms": 7.6,
+          "offset_from_trigger_ms": 112.7,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 84,
+          "relative_index": 20,
+          "duration_ms": 6.52,
+          "offset_from_trigger_ms": 140.8,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 88,
+          "relative_index": 24,
+          "duration_ms": 7.38,
+          "offset_from_trigger_ms": 169,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 92,
+          "relative_index": 28,
+          "duration_ms": 6.98,
+          "offset_from_trigger_ms": 197.2,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 96,
+          "relative_index": 32,
+          "duration_ms": 6.81,
+          "offset_from_trigger_ms": 225.4,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 100,
+          "relative_index": 36,
+          "duration_ms": 7.51,
+          "offset_from_trigger_ms": 253.5,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 104,
+          "relative_index": 40,
+          "duration_ms": 6.48,
+          "offset_from_trigger_ms": 281.7,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 108,
+          "relative_index": 44,
+          "duration_ms": 7.54,
+          "offset_from_trigger_ms": 309.9,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 112,
+          "relative_index": 48,
+          "duration_ms": 6.75,
+          "offset_from_trigger_ms": 338,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 116,
+          "relative_index": 52,
+          "duration_ms": 7.04,
+          "offset_from_trigger_ms": 366.2,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 120,
+          "relative_index": 56,
+          "duration_ms": 7.33,
+          "offset_from_trigger_ms": 394.4,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        },
+        {
+          "frame_index": 124,
+          "relative_index": 60,
+          "duration_ms": 6.55,
+          "offset_from_trigger_ms": 422.5,
+          "is_trigger_frame": false,
+          "is_pacing_stall": false,
+          "is_relative_spike": false
+        }
+      ],
+      "total_events": 1799,
+      "dropped_events": 0,
+      "event_context": {
+        "classification": "GAMEPLAY",
+        "confidence": 0.91,
+        "policy_applied": false
+      }
+    }
+  ]
+}
