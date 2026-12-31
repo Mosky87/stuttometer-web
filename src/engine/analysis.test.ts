@@ -10,6 +10,7 @@ import {
   framesToPoints,
   frametimeHistogram,
   percentileCurve,
+  reportMarkerTimes,
 } from './analysis';
 import { looksLikeFrametimeCsv, parseFrametimeCsv } from './csvImport';
 import {
@@ -159,4 +160,49 @@ test('PresentMon CSV import reads process and frametime; missing column errors',
   assert.equal(result.reports[0].target_process, 'game.exe');
   assert.throws(() => parseFrametimeCsv('A,B\n1,2', 1), /frametime column/);
   assert.equal(looksLikeFrametimeCsv('{"trigger":{}}'), false);
+});
+
+test('report markers use cumulative timeline segments for sample/import sessions', () => {
+  // Two reports 15 s apart on the wall clock, each with a 32-frame timeline:
+  // markers must sit inside the ~0.5 s of extracted frames, not spread over
+  // a 15 s axis (the v0.3 sample-trace screenshot bug).
+  const timeline = (spikeAt: number) =>
+    Array.from({ length: 32 }, (_, i) => ({
+      frame_index: i,
+      relative_index: i - 16,
+      duration_ms: i === spikeAt ? 33.8 : 7.1,
+      offset_from_trigger_ms: 0,
+      is_trigger_frame: i === spikeAt,
+      is_pacing_stall: i === spikeAt,
+      is_relative_spike: i === spikeAt,
+    }));
+  const reports = [0, 15_000].map((offset, i) =>
+    makeReport({
+      id: i + 1,
+      frame_timeline: timeline(16),
+      trigger: {
+        ...makeReport().trigger,
+        trigger_timestamp_ms: 1_700_000_000_000 + offset,
+      },
+    }),
+  );
+  const frames = reports.flatMap((r) => r.frame_timeline.map((pt) => pt.duration_ms));
+  const total = frames.reduce((a, b) => a + b, 0);
+  const markers = reportMarkerTimes(frames, reports);
+  assert.equal(markers.length, 2);
+  assert.ok(markers[0].t > 0);
+  assert.ok(markers[0].t < total / 2);
+  assert.ok(markers[1].t > total / 2);
+  assert.ok(markers[1].t <= total);
+});
+
+test('histogram axis spans the bulk of the distribution, not zero to max', () => {
+  const frames = [
+    ...Array.from({ length: 990 }, () => 7.1),
+    ...Array.from({ length: 10 }, () => 33.8),
+  ];
+  const bins = frametimeHistogram(frames);
+  assert.ok(bins[0].fromMs > 5);
+  const peak = bins.reduce((a, b) => (b.count > a.count ? b : a));
+  assert.ok(peak.count > 900);
 });

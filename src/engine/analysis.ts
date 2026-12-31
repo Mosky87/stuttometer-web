@@ -93,20 +93,84 @@ export function frametimeHistogram(frames: readonly number[], binCount = 24): Hi
   const valid = frames.filter((d) => Number.isFinite(d) && d > 0 && d < 2000);
   if (valid.length === 0) return [];
   const sorted = [...valid].sort((a, b) => a - b);
-  // Cap the axis at p99.5 so a few huge stalls do not flatten the chart;
-  // overflow lands in the last bin.
-  const cap = Math.max(sorted[Math.floor(sorted.length * 0.995)] ?? sorted[sorted.length - 1], 1);
-  const width = cap / binCount;
+  // Span the bulk of the distribution (p1..p99.5) instead of 0..max: with a
+  // ~7 ms baseline and a few 33 ms stalls, a zero-based axis squashes every
+  // normal frame into the first bins. Under/overflow lands in edge bins.
+  const lo = sorted[Math.floor(sorted.length * 0.01)] ?? sorted[0];
+  const hi = Math.max(
+    sorted[Math.floor(sorted.length * 0.995)] ?? sorted[sorted.length - 1],
+    lo + 0.1,
+  );
+  const from = Math.max(0, lo - (hi - lo) * 0.05);
+  const width = (hi - from) / binCount;
   const bins: HistogramBin[] = Array.from({ length: binCount }, (_, i) => ({
-    fromMs: i * width,
-    toMs: (i + 1) * width,
+    fromMs: from + i * width,
+    toMs: from + (i + 1) * width,
     count: 0,
   }));
   for (const d of valid) {
-    const idx = Math.min(binCount - 1, Math.floor(d / width));
+    const idx = Math.max(0, Math.min(binCount - 1, Math.floor((d - from) / width)));
     bins[idx].count += 1;
   }
   return bins;
+}
+
+export interface ReportMarker {
+  id: number;
+  /** Position on the cumulative frame-time axis, ms. */
+  t: number;
+  severity: DiagnosticReport['severity'];
+  duration: number;
+}
+
+/**
+ * Place report markers on the cumulative frame axis.
+ *
+ * Imported/sample sessions build `frames` by concatenating each report's
+ * frame_timeline, so when the timeline lengths account for (nearly) all
+ * frames, the marker belongs at the trigger frame inside its own segment —
+ * not spread across the wall-clock span between reports, which left the
+ * chart mostly empty when reports were seconds apart but their timelines
+ * only cover ~250 ms each. Live/demo and CSV sessions have continuous
+ * frames instead, so fall back to mapping the report timestamp span onto
+ * the frame duration.
+ */
+export function reportMarkerTimes(
+  frames: readonly number[],
+  reports: readonly DiagnosticReport[],
+): ReportMarker[] {
+  const totalMs = frames.reduce((sum, d) => (Number.isFinite(d) && d > 0 ? sum + d : sum), 0);
+  if (!reports.length || totalMs <= 0) return [];
+  const timelineFrames = reports.reduce((sum, r) => sum + r.frame_timeline.length, 0);
+  const segmentMode =
+    timelineFrames > 0 && Math.abs(timelineFrames - frames.length) <= reports.length;
+  if (segmentMode) {
+    let segmentStartMs = 0;
+    return reports.map((r) => {
+      let offsetMs = 0;
+      let triggerOffsetMs: number | null = null;
+      for (const pt of r.frame_timeline) {
+        if (pt.is_trigger_frame && triggerOffsetMs === null) triggerOffsetMs = offsetMs;
+        if (Number.isFinite(pt.duration_ms) && pt.duration_ms > 0) offsetMs += pt.duration_ms;
+      }
+      const marker: ReportMarker = {
+        id: r.id,
+        t: Math.min(totalMs, segmentStartMs + (triggerOffsetMs ?? offsetMs / 2)),
+        severity: r.severity,
+        duration: r.trigger.duration_ms,
+      };
+      segmentStartMs += offsetMs;
+      return marker;
+    });
+  }
+  const base = Math.min(...reports.map((r) => r.trigger.trigger_timestamp_ms));
+  const span = Math.max(...reports.map((r) => r.trigger.trigger_timestamp_ms - base), 1);
+  return reports.map((r) => ({
+    id: r.id,
+    t: ((r.trigger.trigger_timestamp_ms - base) / span) * totalMs,
+    severity: r.severity,
+    duration: r.trigger.duration_ms,
+  }));
 }
 
 export interface PercentilePoint {
